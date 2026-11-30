@@ -1,6 +1,6 @@
 package io.github.asmitmans.iotbackend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -34,8 +34,8 @@ public class AuthFlowIT extends AbstractIntegrationTest {
 
         JsonNode response = login(username);
 
-        assertThat(response.get("token").asText()).isNotBlank();
-        assertThat(response.get("username").asText()).isEqualTo(username);
+        assertThat(response.get("token").asString()).isNotBlank();
+        assertThat(response.get("username").asString()).isEqualTo(username);
         assertThat(response.get("accountId").isNull()).isTrue();
     }
 
@@ -46,7 +46,7 @@ public class AuthFlowIT extends AbstractIntegrationTest {
 
         JsonNode response = login(username);
 
-        assertThat(response.get("accountId").asText()).isEqualTo(account.get("publicId").asText());
+        assertThat(response.get("accountId").asString()).isEqualTo(account.get("publicId").asString());
     }
 
     @Test
@@ -91,7 +91,7 @@ public class AuthFlowIT extends AbstractIntegrationTest {
             postJson("/api/v1/auth/login", null, Map.of("username", locked, "password", "wrong-password"));
         }
 
-        assertThat(login(other).get("token").asText()).isNotBlank();
+        assertThat(login(other).get("token").asString()).isNotBlank();
     }
 
 }

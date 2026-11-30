@@ -1,6 +1,6 @@
 package io.github.asmitmans.iotbackend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
@@ -27,14 +27,14 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
     void provisioning_registerEnrollAndClaim_leavesTheDeviceActiveInTheAccount() {
         Owned farm = accountOwnedBy("alice");
         JsonNode device = registerDevice(adminToken, modelId);
-        assertThat(device.get("status").asText()).isEqualTo("UNCLAIMED");
+        assertThat(device.get("status").asString()).isEqualTo("UNCLAIMED");
 
         enrollDevice(farm.ownerToken(), serial(device));
         String apiKey = claimDevice(serial(device));
 
         assertThat(apiKey).startsWith("iotdev_");
         JsonNode detail = body(get("/api/v1/devices/" + publicId(device), farm.ownerToken()));
-        assertThat(detail.get("status").asText()).isEqualTo("ACTIVE");
+        assertThat(detail.get("status").asString()).isEqualTo("ACTIVE");
     }
 
     @Test
@@ -119,7 +119,7 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
     void removedMember_cannotEnrollIntoTheAccount() {
         Owned farm = accountOwnedBy("alice");
         String bob = registerUser("bob");
-        String bobToken = join(loginToken(bob), joinCode(farm)).get("token").asText();
+        String bobToken = join(loginToken(bob), joinCode(farm)).get("token").asString();
         delete("/api/v1/accounts/" + farm.accountId() + "/members/" + bob, farm.ownerToken());
         JsonNode device = registerDevice(adminToken, modelId);
 
@@ -141,9 +141,9 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
 
         JsonNode status = body(get("/api/v1/devices/" + id + "/config/status", farm.ownerToken()));
         assertThat(status).hasSize(1);
-        assertThat(status.get(0).get("key").asText()).isEqualTo("interval");
-        assertThat(status.get(0).get("desiredValue").asText()).isEqualTo("60");
-        assertThat(status.get(0).get("status").asText()).isEqualTo("PENDING");
+        assertThat(status.get(0).get("key").asString()).isEqualTo("interval");
+        assertThat(status.get(0).get("desiredValue").asString()).isEqualTo("60");
+        assertThat(status.get(0).get("status").asString()).isEqualTo("PENDING");
         assertThat(body(get("/api/v1/devices/" + id, farm.ownerToken())).get("configPending").asBoolean()).isTrue();
     }
 
@@ -218,11 +218,11 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
     }
 
     private static String serial(JsonNode device) {
-        return device.get("serialNumber").asText();
+        return device.get("serialNumber").asString();
     }
 
     private static String publicId(JsonNode device) {
-        return device.get("publicId").asText();
+        return device.get("publicId").asString();
     }
 
 }

@@ -1,14 +1,12 @@
 package io.github.asmitmans.iotbackend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.asmitmans.iotbackend.entity.Role;
 import io.github.asmitmans.iotbackend.entity.User;
 import io.github.asmitmans.iotbackend.repository.RoleRepository;
 import io.github.asmitmans.iotbackend.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -20,6 +18,8 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 import java.util.Set;
@@ -132,7 +132,7 @@ public abstract class AbstractIntegrationTest {
     }
 
     protected String loginToken(String username) {
-        return login(username).get("token").asText();
+        return login(username).get("token").asString();
     }
 
     /**
@@ -156,13 +156,13 @@ public abstract class AbstractIntegrationTest {
     protected Owned accountOwnedBy(String base) {
         String owner = registerUser(base);
         JsonNode account = createAccount(loginToken(owner), base + "'s farm");
-        return new Owned(owner, account.get("token").asText(), account.get("publicId").asText());
+        return new Owned(owner, account.get("token").asString(), account.get("publicId").asString());
     }
 
     protected String joinCode(Owned account) {
         var result = post("/api/v1/accounts/" + account.accountId() + "/join-code", account.ownerToken());
         assertThat(result).hasStatusOk();
-        return body(result).get("joinCode").asText();
+        return body(result).get("joinCode").asString();
     }
 
     /**
@@ -206,7 +206,7 @@ public abstract class AbstractIntegrationTest {
     protected String claimDevice(String serialNumber) {
         MvcTestResult result = postJson("/api/v1/devices/claim", null, Map.of("serialNumber", serialNumber));
         assertThat(result).hasStatusOk();
-        return body(result).get("apiKeyPlain").asText();
+        return body(result).get("apiKeyPlain").asString();
     }
 
     /** GET authenticated as a device, with its API key. */
@@ -242,12 +242,7 @@ public abstract class AbstractIntegrationTest {
     }
 
     private String toJson(Object body) {
-        try {
-            return objectMapper.writeValueAsString(body);
-        }
-        catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
+        return objectMapper.writeValueAsString(body);
     }
 
 }

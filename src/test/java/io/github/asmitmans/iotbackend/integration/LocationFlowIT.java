@@ -1,6 +1,6 @@
 package io.github.asmitmans.iotbackend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -20,12 +20,12 @@ public class LocationFlowIT extends AbstractIntegrationTest {
         Owned farm = accountOwnedBy("alice");
 
         JsonNode created = createLocation(farm.ownerToken(), "Barn", null);
-        String publicId = created.get("publicId").asText();
+        String publicId = created.get("publicId").asString();
 
         assertThat(created.has("id")).isFalse();
         JsonNode read = body(get(LOCATIONS + "/" + publicId, farm.ownerToken()));
-        assertThat(read.get("publicId").asText()).isEqualTo(publicId);
-        assertThat(read.get("name").asText()).isEqualTo("Barn");
+        assertThat(read.get("publicId").asString()).isEqualTo(publicId);
+        assertThat(read.get("name").asString()).isEqualTo("Barn");
     }
 
     // ---------- isolation between accounts ----------
@@ -34,7 +34,7 @@ public class LocationFlowIT extends AbstractIntegrationTest {
     void userOfAnotherAccount_cannotListReadUpdateOrDeleteTheLocation() {
         Owned farm = accountOwnedBy("alice");
         Owned other = accountOwnedBy("bob");
-        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asText();
+        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asString();
 
         assertThat(body(get(LOCATIONS, other.ownerToken()))).isEmpty();
         assertThat(get(LOCATIONS + "/" + barn, other.ownerToken())).hasStatus(HttpStatus.NOT_FOUND);
@@ -42,14 +42,14 @@ public class LocationFlowIT extends AbstractIntegrationTest {
             .hasStatus(HttpStatus.NOT_FOUND);
         assertThat(delete(LOCATIONS + "/" + barn, other.ownerToken())).hasStatus(HttpStatus.NOT_FOUND);
 
-        assertThat(body(get(LOCATIONS + "/" + barn, farm.ownerToken())).get("name").asText()).isEqualTo("Barn");
+        assertThat(body(get(LOCATIONS + "/" + barn, farm.ownerToken())).get("name").asString()).isEqualTo("Barn");
     }
 
     @Test
     void create_underAParentOfAnotherAccount_returns404() {
         Owned farm = accountOwnedBy("alice");
         Owned other = accountOwnedBy("bob");
-        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asText();
+        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asString();
 
         assertThat(postJson(LOCATIONS, other.ownerToken(), locationRequest("Stall", barn)))
             .hasStatus(HttpStatus.NOT_FOUND);
@@ -70,7 +70,7 @@ public class LocationFlowIT extends AbstractIntegrationTest {
     void update_renamingToASiblingName_returns409() {
         Owned farm = accountOwnedBy("alice");
         createLocation(farm.ownerToken(), "Barn", null);
-        String shed = createLocation(farm.ownerToken(), "Shed", null).get("publicId").asText();
+        String shed = createLocation(farm.ownerToken(), "Shed", null).get("publicId").asString();
 
         assertThat(putJson(LOCATIONS + "/" + shed, farm.ownerToken(), locationRequest("Barn", null)))
             .hasStatus(HttpStatus.CONFLICT);
@@ -79,9 +79,9 @@ public class LocationFlowIT extends AbstractIntegrationTest {
     @Test
     void update_movingUnderItsGrandchild_returns409() {
         Owned farm = accountOwnedBy("alice");
-        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asText();
-        String stall = createLocation(farm.ownerToken(), "Stall", barn).get("publicId").asText();
-        String box = createLocation(farm.ownerToken(), "Box", stall).get("publicId").asText();
+        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asString();
+        String stall = createLocation(farm.ownerToken(), "Stall", barn).get("publicId").asString();
+        String box = createLocation(farm.ownerToken(), "Box", stall).get("publicId").asString();
 
         assertThat(putJson(LOCATIONS + "/" + barn, farm.ownerToken(), locationRequest("Barn", box)))
             .hasStatus(HttpStatus.CONFLICT);
@@ -90,8 +90,8 @@ public class LocationFlowIT extends AbstractIntegrationTest {
     @Test
     void delete_withChildren_returns409_butALeafCanBeDeleted() {
         Owned farm = accountOwnedBy("alice");
-        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asText();
-        String stall = createLocation(farm.ownerToken(), "Stall", barn).get("publicId").asText();
+        String barn = createLocation(farm.ownerToken(), "Barn", null).get("publicId").asString();
+        String stall = createLocation(farm.ownerToken(), "Stall", barn).get("publicId").asString();
 
         assertThat(delete(LOCATIONS + "/" + barn, farm.ownerToken())).hasStatus(HttpStatus.CONFLICT);
         assertThat(delete(LOCATIONS + "/" + stall, farm.ownerToken())).hasStatus(HttpStatus.NO_CONTENT);

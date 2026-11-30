@@ -1,6 +1,6 @@
 package io.github.asmitmans.iotbackend.integration;
 
-import com.fasterxml.jackson.databind.JsonNode;
+import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
@@ -17,18 +17,18 @@ public class AccountFlowIT extends AbstractIntegrationTest {
         String alice = registerUser("alice");
         JsonNode account = createAccount(loginToken(alice), "Farm");
 
-        JsonNode mine = body(get("/api/v1/accounts/mine", account.get("token").asText()));
+        JsonNode mine = body(get("/api/v1/accounts/mine", account.get("token").asString()));
 
         assertThat(mine).hasSize(1);
-        assertThat(mine.get(0).get("publicId").asText()).isEqualTo(account.get("publicId").asText());
-        assertThat(mine.get(0).get("accountRole").asText()).isEqualTo("OWNER");
+        assertThat(mine.get(0).get("publicId").asString()).isEqualTo(account.get("publicId").asString());
+        assertThat(mine.get(0).get("accountRole").asString()).isEqualTo("OWNER");
     }
 
     @Test
     void createSecondAccount_returnsATokenScopedToTheNewAccount() {
         String token = loginToken(registerUser("alice"));
-        String farmToken = createAccount(token, "Farm").get("token").asText();
-        String homeToken = createAccount(token, "Home").get("token").asText();
+        String farmToken = createAccount(token, "Farm").get("token").asString();
+        String homeToken = createAccount(token, "Home").get("token").asString();
 
         assertThat(postJson("/api/v1/locations", homeToken, Map.of("name", "Barn"))).hasStatus(HttpStatus.CREATED);
         assertThat(body(get("/api/v1/locations", farmToken))).isEmpty();
@@ -43,15 +43,15 @@ public class AccountFlowIT extends AbstractIntegrationTest {
 
         JsonNode joined = join(loginToken(bob), joinCode(farm));
 
-        assertThat(joined.get("publicId").asText()).isEqualTo(farm.accountId());
-        JsonNode mine = body(get("/api/v1/accounts/mine", joined.get("token").asText()));
-        assertThat(mine.get(0).get("accountRole").asText()).isEqualTo("MEMBER");
+        assertThat(joined.get("publicId").asString()).isEqualTo(farm.accountId());
+        JsonNode mine = body(get("/api/v1/accounts/mine", joined.get("token").asString()));
+        assertThat(mine.get(0).get("accountRole").asString()).isEqualTo("MEMBER");
     }
 
     @Test
     void generateJoinCode_asMember_returns403() {
         Owned farm = accountOwnedBy("alice");
-        String bobToken = join(loginToken(registerUser("bob")), joinCode(farm)).get("token").asText();
+        String bobToken = join(loginToken(registerUser("bob")), joinCode(farm)).get("token").asString();
 
         assertThat(post("/api/v1/accounts/" + farm.accountId() + "/join-code", bobToken))
             .hasStatus(HttpStatus.FORBIDDEN);
@@ -81,10 +81,10 @@ public class AccountFlowIT extends AbstractIntegrationTest {
         createAccount(token, "Farm");
         JsonNode home = createAccount(token, "Home");
 
-        JsonNode switched = body(post("/api/v1/accounts/" + home.get("publicId").asText() + "/switch", token));
+        JsonNode switched = body(post("/api/v1/accounts/" + home.get("publicId").asString() + "/switch", token));
 
-        assertThat(switched.get("publicId").asText()).isEqualTo(home.get("publicId").asText());
-        assertThat(switched.get("token").asText()).isNotBlank();
+        assertThat(switched.get("publicId").asString()).isEqualTo(home.get("publicId").asString());
+        assertThat(switched.get("token").asString()).isNotBlank();
     }
 
     @Test
@@ -125,7 +125,7 @@ public class AccountFlowIT extends AbstractIntegrationTest {
     void removedMember_losesAccessImmediately_evenWithAStillValidToken() {
         Owned farm = accountOwnedBy("alice");
         String bob = registerUser("bob");
-        String bobToken = join(loginToken(bob), joinCode(farm)).get("token").asText();
+        String bobToken = join(loginToken(bob), joinCode(farm)).get("token").asString();
         assertThat(get("/api/v1/locations", bobToken)).hasStatusOk();
 
         assertThat(delete("/api/v1/accounts/" + farm.accountId() + "/members/" + bob, farm.ownerToken()))

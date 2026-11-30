@@ -1,7 +1,5 @@
 package io.github.asmitmans.iotbackend.service;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.asmitmans.iotbackend.dto.ingest.IngestRequest;
 import io.github.asmitmans.iotbackend.dto.ingest.IngestResponse;
 import io.github.asmitmans.iotbackend.entity.Device;
@@ -9,6 +7,8 @@ import io.github.asmitmans.iotbackend.entity.Measurement;
 import io.github.asmitmans.iotbackend.repository.MeasurementRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
 
 @Service
 public class IngestService {
@@ -28,7 +28,7 @@ public class IngestService {
         try {
             objectMapper.readTree(request.getPayload());
         }
-        catch (JsonProcessingException e) {
+        catch (JacksonException e) {
             throw new IllegalArgumentException("Invalid JSON payload: " + e.getOriginalMessage());
         }
 
