@@ -2,6 +2,7 @@ package io.github.asmitmans.iotbackend.service;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.Expiry;
 import io.github.asmitmans.iotbackend.exception.TooManyAttemptsException;
 
 import java.time.Clock;
@@ -14,7 +15,11 @@ public abstract class AttemptLimiter {
 
     private final Duration window;
 
-    private final Duration lockout;
+    private final Duration baseLockout;
+
+    private final Duration maxLockout;
+
+    private final Duration resetAfter;
 
     private final String blockedMessage;
 
@@ -22,16 +27,17 @@ public abstract class AttemptLimiter {
 
     private final Cache<String, AttemptState> attempts;
 
-    protected AttemptLimiter(int maxAttempts, Duration window, Duration lockout, String blockedMessage, Clock clock) {
+    protected AttemptLimiter(int maxAttempts, Duration window, Duration baseLockout, Duration maxLockout,
+            Duration resetAfter, String blockedMessage, Clock clock) {
         this.maxAttempts = maxAttempts;
         this.window = window;
-        this.lockout = lockout;
+        this.baseLockout = baseLockout;
+        this.maxLockout = maxLockout;
+        this.resetAfter = resetAfter;
         this.blockedMessage = blockedMessage;
         this.clock = clock;
-        // Eviction only bounds memory; the lockout rules below are evaluated with the
-        // Clock.
         this.attempts = Caffeine.newBuilder()
-            .expireAfterWrite(window.compareTo(lockout) >= 0 ? window : lockout)
+            .expireAfter(Expiry.writing((String key, AttemptState state) -> retention(state)))
             .maximumSize(10_000)
             .build();
     }
@@ -53,25 +59,58 @@ public abstract class AttemptLimiter {
     }
 
     private AttemptState nextState(AttemptState state, Instant now) {
-        if (state != null && state.isLockedAt(now)) {
-            return state;
-        }
-        if (state == null || state.lockedUntil() != null || !now.isBefore(state.windowStart().plus(window))) {
+        if (state == null) {
             return AttemptState.firstFailureAt(now);
         }
-        int failures = state.failures() + 1;
-        Instant lockedUntil = failures >= maxAttempts ? now.plus(lockout) : null;
-        return new AttemptState(failures, state.windowStart(), lockedUntil);
+        if (state.isLockedAt(now)) {
+            return state;
+        }
+
+        int lockoutCount = state.lockoutCount();
+        Instant lockedUntil = state.lockedUntil();
+        if (lockedUntil != null && !now.isBefore(lockedUntil.plus(resetAfter))) {
+            lockoutCount = 0;
+            lockedUntil = null;
+        }
+
+        boolean windowOpen = state.windowStart() != null && now.isBefore(state.windowStart().plus(window));
+        int failures = windowOpen ? state.failures() + 1 : 1;
+        Instant windowStart = windowOpen ? state.windowStart() : now;
+
+        if (failures >= maxAttempts) {
+            int nextLockoutCount = lockoutCount + 1;
+            return AttemptState.lockedOut(nextLockoutCount, now.plus(lockoutDuration(nextLockoutCount)));
+        }
+        return new AttemptState(failures, windowStart, lockoutCount, lockedUntil);
+    }
+
+    private Duration lockoutDuration(int lockoutCount) {
+        Duration duration = baseLockout;
+        for (int i = 1; i < lockoutCount && duration.compareTo(maxLockout) < 0; i++) {
+            duration = duration.multipliedBy(2);
+        }
+        return duration.compareTo(maxLockout) > 0 ? maxLockout : duration;
+    }
+
+    private Duration retention(AttemptState state) {
+        Instant relevantUntil = state.lockedUntil() != null ? state.lockedUntil().plus(resetAfter)
+                : state.windowStart().plus(window);
+        Duration remaining = Duration.between(Instant.now(clock), relevantUntil);
+        return remaining.isNegative() ? Duration.ZERO : remaining;
     }
 
     private String normalize(String key) {
         return key == null ? "" : key.trim().toLowerCase();
     }
 
-    private record AttemptState(int failures, Instant windowStart, Instant lockedUntil) {
+    private record AttemptState(int failures, Instant windowStart, int lockoutCount, Instant lockedUntil) {
 
         static AttemptState firstFailureAt(Instant now) {
-            return new AttemptState(1, now, null);
+            return new AttemptState(1, now, 0, null);
+        }
+
+        static AttemptState lockedOut(int lockoutCount, Instant lockedUntil) {
+            return new AttemptState(0, null, lockoutCount, lockedUntil);
         }
 
         boolean isLockedAt(Instant now) {

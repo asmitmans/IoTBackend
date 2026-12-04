@@ -21,6 +21,10 @@ public class AttemptLimiterTest {
 
     private static final Duration LOCKOUT = Duration.ofSeconds(300);
 
+    private static final Duration RESET_AFTER = Duration.ofSeconds(900);
+
+    private static final Duration MAX_LOCKOUT = Duration.ofSeconds(1000);
+
     private static final String MESSAGE = "blocked";
 
     private MutableClock clock;
@@ -89,6 +93,73 @@ public class AttemptLimiterTest {
         fail("alice", MAX_ATTEMPTS - 1);
 
         assertAllowed("alice");
+    }
+
+    // ---------- progressive lockout ----------
+
+    @Test
+    void consecutiveLockouts_doubleTheDuration() {
+        lockOut("alice");
+        assertLockoutLasts("alice", LOCKOUT);
+
+        lockOut("alice");
+        assertLockoutLasts("alice", LOCKOUT.multipliedBy(2));
+    }
+
+    @Test
+    void lockoutDuration_isCappedAtMaxLockout() {
+        lockOut("alice");
+        assertLockoutLasts("alice", LOCKOUT);
+        lockOut("alice");
+        assertLockoutLasts("alice", LOCKOUT.multipliedBy(2));
+        lockOut("alice");
+        assertLockoutLasts("alice", MAX_LOCKOUT);
+
+        lockOut("alice");
+        assertLockoutLasts("alice", MAX_LOCKOUT);
+    }
+
+    @Test
+    void escalation_survivesFailuresBelowThresholdBetweenLockouts() {
+        lockOut("alice");
+        clock.advance(LOCKOUT);
+        fail("alice", MAX_ATTEMPTS - 1);
+        clock.advance(WINDOW);
+
+        lockOut("alice");
+
+        assertLockoutLasts("alice", LOCKOUT.multipliedBy(2));
+    }
+
+    @Test
+    void escalation_carriesOverJustBeforeResetAfter() {
+        lockOut("alice");
+        clock.advance(LOCKOUT.plus(RESET_AFTER).minusSeconds(1));
+
+        lockOut("alice");
+
+        assertLockoutLasts("alice", LOCKOUT.multipliedBy(2));
+    }
+
+    @Test
+    void escalation_resetsOnceResetAfterHasPassedSinceTheLastLockout() {
+        lockOut("alice");
+        clock.advance(LOCKOUT.plus(RESET_AFTER));
+
+        lockOut("alice");
+
+        assertLockoutLasts("alice", LOCKOUT);
+    }
+
+    @Test
+    void recordSuccess_resetsEscalation() {
+        lockOut("alice");
+        clock.advance(LOCKOUT);
+        limiter.recordSuccess("alice");
+
+        lockOut("alice");
+
+        assertLockoutLasts("alice", LOCKOUT);
     }
 
     // ---------- observation window ----------
@@ -161,6 +232,17 @@ public class AttemptLimiterTest {
         }
     }
 
+    private void lockOut(String key) {
+        fail(key, MAX_ATTEMPTS);
+    }
+
+    private void assertLockoutLasts(String key, Duration duration) {
+        clock.advance(duration.minusSeconds(1));
+        assertBlocked(key);
+        clock.advance(Duration.ofSeconds(1));
+        assertAllowed(key);
+    }
+
     private void assertAllowed(String key) {
         assertThatCode(() -> limiter.checkAllowed(key)).doesNotThrowAnyException();
     }
@@ -172,7 +254,7 @@ public class AttemptLimiterTest {
     private static final class TestLimiter extends AttemptLimiter {
 
         TestLimiter(Clock clock) {
-            super(MAX_ATTEMPTS, WINDOW, LOCKOUT, MESSAGE, clock);
+            super(MAX_ATTEMPTS, WINDOW, LOCKOUT, MAX_LOCKOUT, RESET_AFTER, MESSAGE, clock);
         }
 
     }
