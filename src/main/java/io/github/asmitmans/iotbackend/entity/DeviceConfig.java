@@ -26,8 +26,9 @@ public class DeviceConfig extends AuditableEntity {
     @Column(name = "reported_value", length = 255)
     private String reportedValue;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false, length = 20)
-    private String status;
+    private DeviceConfigStatus status;
 
     public DeviceConfig() {
     }
@@ -80,11 +81,11 @@ public class DeviceConfig extends AuditableEntity {
         this.reportedValue = reportedValue;
     }
 
-    public String getStatus() {
+    public DeviceConfigStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(DeviceConfigStatus status) {
         this.status = status;
     }
 

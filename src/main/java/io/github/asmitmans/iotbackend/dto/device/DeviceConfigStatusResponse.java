@@ -1,5 +1,7 @@
 package io.github.asmitmans.iotbackend.dto.device;
 
+import io.github.asmitmans.iotbackend.entity.DeviceConfigStatus;
+
 import java.time.Instant;
 
 public class DeviceConfigStatusResponse {
@@ -10,7 +12,7 @@ public class DeviceConfigStatusResponse {
 
     private String reportedValue;
 
-    private String status;
+    private DeviceConfigStatus status;
 
     private Instant updatedAt;
 
@@ -41,11 +43,11 @@ public class DeviceConfigStatusResponse {
         this.reportedValue = reportedValue;
     }
 
-    public String getStatus() {
+    public DeviceConfigStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(DeviceConfigStatus status) {
         this.status = status;
     }
 

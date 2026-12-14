@@ -6,6 +6,7 @@ import io.github.asmitmans.iotbackend.dto.device.DeviceConfigStatusResponse;
 import io.github.asmitmans.iotbackend.dto.device.DeviceStateRequest;
 import io.github.asmitmans.iotbackend.entity.Device;
 import io.github.asmitmans.iotbackend.entity.DeviceConfig;
+import io.github.asmitmans.iotbackend.entity.DeviceConfigStatus;
 import io.github.asmitmans.iotbackend.exception.ResourceNotFoundException;
 import io.github.asmitmans.iotbackend.repository.DeviceConfigRepository;
 import io.github.asmitmans.iotbackend.repository.DeviceRepository;
@@ -56,10 +57,11 @@ public class DeviceConfigService {
 
             config.setReportedValue(value);
             if (config.getDesiredValue() == null) {
-                config.setStatus("REPORTED");
+                config.setStatus(DeviceConfigStatus.REPORTED);
             }
             else {
-                config.setStatus(value.equals(config.getDesiredValue()) ? "SYNCED" : "CONFLICT");
+                boolean synced = value.equals(config.getDesiredValue());
+                config.setStatus(synced ? DeviceConfigStatus.SYNCED : DeviceConfigStatus.CONFLICT);
             }
             deviceConfigRepository.save(config);
         });
@@ -67,7 +69,7 @@ public class DeviceConfigService {
         // update config_pending flag
         boolean hasPending = deviceConfigRepository.findByDeviceId(device.getId())
             .stream()
-            .anyMatch(c -> "PENDING".equals(c.getStatus()));
+            .anyMatch(c -> c.getStatus() == DeviceConfigStatus.PENDING);
 
         device.setConfigPending(hasPending);
         deviceRepository.save(device);
@@ -91,7 +93,7 @@ public class DeviceConfigService {
             });
 
             config.setDesiredValue(value);
-            config.setStatus("PENDING");
+            config.setStatus(DeviceConfigStatus.PENDING);
             deviceConfigRepository.save(config);
         });
 
