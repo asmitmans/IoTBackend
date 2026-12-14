@@ -28,8 +28,9 @@ public class DeviceCommand extends AuditableEntity {
     @Column(columnDefinition = "jsonb")
     private String payload;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private String status;
+    private DeviceCommandStatus status;
 
     @Column(name = "queued_at", nullable = false)
     private Instant queuedAt;
@@ -85,11 +86,11 @@ public class DeviceCommand extends AuditableEntity {
         this.payload = payload;
     }
 
-    public String getStatus() {
+    public DeviceCommandStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(DeviceCommandStatus status) {
         this.status = status;
     }
 

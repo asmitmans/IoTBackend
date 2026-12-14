@@ -4,6 +4,7 @@ import io.github.asmitmans.iotbackend.dto.device.DeviceCommandRequest;
 import io.github.asmitmans.iotbackend.dto.device.DeviceCommandResponse;
 import io.github.asmitmans.iotbackend.entity.Device;
 import io.github.asmitmans.iotbackend.entity.DeviceCommand;
+import io.github.asmitmans.iotbackend.entity.DeviceCommandStatus;
 import io.github.asmitmans.iotbackend.exception.ConflictException;
 import io.github.asmitmans.iotbackend.exception.ResourceNotFoundException;
 import io.github.asmitmans.iotbackend.repository.DeviceCommandRepository;
@@ -46,8 +47,8 @@ public class DeviceCommandService {
         Long effectiveAccountId = accountId != null ? accountId : device.getAccount().getId();
 
         List<DeviceCommand> queuedOfSameType = deviceCommandRepository.findByDeviceIdAndStatusAndType(device.getId(),
-                "QUEUED", request.getType());
-        queuedOfSameType.forEach(previous -> previous.setStatus("SUPERSEDED"));
+                DeviceCommandStatus.QUEUED, request.getType());
+        queuedOfSameType.forEach(previous -> previous.setStatus(DeviceCommandStatus.SUPERSEDED));
         deviceCommandRepository.saveAllAndFlush(queuedOfSameType);
 
         DeviceCommand command = new DeviceCommand();
@@ -55,7 +56,7 @@ public class DeviceCommandService {
         command.setAccountId(effectiveAccountId);
         command.setType(request.getType());
         command.setPayload(request.getPayload());
-        command.setStatus("QUEUED");
+        command.setStatus(DeviceCommandStatus.QUEUED);
 
         deviceCommandRepository.save(command);
 
@@ -65,13 +66,15 @@ public class DeviceCommandService {
 
     @Transactional
     public Optional<DeviceCommandResponse> getNextCommand(Device device) {
-        return deviceCommandRepository.findFirstByDeviceIdAndStatusOrderByQueuedAtAsc(device.getId(), "QUEUED")
+        return deviceCommandRepository
+            .findFirstByDeviceIdAndStatusOrderByQueuedAtAsc(device.getId(), DeviceCommandStatus.QUEUED)
             .map(command -> {
-                command.setStatus("DELIVERED");
+                command.setStatus(DeviceCommandStatus.DELIVERED);
                 command.setDeliveredAt(Instant.now(clock));
                 deviceCommandRepository.save(command);
 
-                boolean stillPending = deviceCommandRepository.existsByDeviceIdAndStatus(device.getId(), "QUEUED");
+                boolean stillPending = deviceCommandRepository.existsByDeviceIdAndStatus(device.getId(),
+                        DeviceCommandStatus.QUEUED);
                 device.setCommandPending(stillPending);
                 deviceRepository.save(device);
 
