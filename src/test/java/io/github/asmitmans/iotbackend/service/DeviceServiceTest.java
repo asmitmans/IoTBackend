@@ -7,6 +7,7 @@ import io.github.asmitmans.iotbackend.dto.device.DeviceRegistrationResponse;
 import io.github.asmitmans.iotbackend.entity.Account;
 import io.github.asmitmans.iotbackend.entity.Device;
 import io.github.asmitmans.iotbackend.entity.DeviceModel;
+import io.github.asmitmans.iotbackend.entity.DeviceStatus;
 import io.github.asmitmans.iotbackend.exception.ConflictException;
 import io.github.asmitmans.iotbackend.exception.ResourceNotFoundException;
 import io.github.asmitmans.iotbackend.repository.AccountRepository;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -26,6 +28,10 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
+
+import static io.github.asmitmans.iotbackend.entity.DeviceStatus.ACTIVE;
+import static io.github.asmitmans.iotbackend.entity.DeviceStatus.PENDING;
+import static io.github.asmitmans.iotbackend.entity.DeviceStatus.UNCLAIMED;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -69,7 +75,7 @@ public class DeviceServiceTest {
 
     @Test
     void enroll_fromUnclaimed_setsPendingWithNameAccountAndFiveMinuteWindow() {
-        Device device = deviceWithStatus("UNCLAIMED");
+        Device device = deviceWithStatus(UNCLAIMED);
         Account account = new Account();
         UUID accountPublicId = UUID.randomUUID();
         when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
@@ -77,19 +83,19 @@ public class DeviceServiceTest {
 
         DeviceEnrollResponse response = service.enroll(SERIAL, accountPublicId, "Sensor 1");
 
-        assertThat(device.getStatus()).isEqualTo("PENDING");
+        assertThat(device.getStatus()).isEqualTo(PENDING);
         assertThat(device.getName()).isEqualTo("Sensor 1");
         assertThat(device.getAccount()).isSameAs(account);
         assertThat(device.getClaimExpiresAt()).isEqualTo(NOW.plusSeconds(300));
         verify(deviceRepository).save(device);
-        assertThat(response.getStatus()).isEqualTo("PENDING");
+        assertThat(response.getStatus()).isEqualTo(PENDING);
         assertThat(response.getSerialNumber()).isEqualTo(SERIAL);
         assertThat(response.getName()).isEqualTo("Sensor 1");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "PENDING", "ACTIVE", "INACTIVE" })
-    void enroll_whenDeviceIsNotUnclaimed_throwsConflictAndDoesNotSave(String status) {
+    @EnumSource(value = DeviceStatus.class, names = "UNCLAIMED", mode = EnumSource.Mode.EXCLUDE)
+    void enroll_whenDeviceIsNotUnclaimed_throwsConflictAndDoesNotSave(DeviceStatus status) {
         Device device = deviceWithStatus(status);
         when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
 
@@ -103,7 +109,7 @@ public class DeviceServiceTest {
 
     @Test
     void enroll_whenAccountDoesNotExist_throwsNotFoundAndDoesNotSave() {
-        Device device = deviceWithStatus("UNCLAIMED");
+        Device device = deviceWithStatus(UNCLAIMED);
         UUID accountPublicId = UUID.randomUUID();
         when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
         when(accountRepository.findByPublicId(accountPublicId)).thenReturn(Optional.empty());
@@ -112,7 +118,7 @@ public class DeviceServiceTest {
             .isInstanceOf(ResourceNotFoundException.class)
             .hasMessage("Account not found");
 
-        assertThat(device.getStatus()).isEqualTo("UNCLAIMED");
+        assertThat(device.getStatus()).isEqualTo(UNCLAIMED);
         verify(deviceRepository, never()).save(any());
     }
 
@@ -137,14 +143,14 @@ public class DeviceServiceTest {
 
         DeviceClaimResponse response = service.claim(SERIAL);
 
-        assertThat(device.getStatus()).isEqualTo("ACTIVE");
+        assertThat(device.getStatus()).isEqualTo(ACTIVE);
         assertThat(device.getApiKeyHash()).isEqualTo("HASH");
         assertThat(device.getApiKeyPrefix()).isEqualTo("iotdev_PL");
         assertThat(device.getClaimedAt()).isEqualTo(NOW);
         assertThat(device.getClaimExpiresAt()).isNull();
         verify(deviceRepository).save(device);
         assertThat(response.getApiKeyPlain()).isEqualTo("iotdev_PLAIN");
-        assertThat(response.getStatus()).isEqualTo("ACTIVE");
+        assertThat(response.getStatus()).isEqualTo(ACTIVE);
         assertThat(response.getSerialNumber()).isEqualTo(SERIAL);
     }
 
@@ -156,7 +162,7 @@ public class DeviceServiceTest {
 
         service.claim(SERIAL);
 
-        assertThat(device.getStatus()).isEqualTo("ACTIVE");
+        assertThat(device.getStatus()).isEqualTo(ACTIVE);
     }
 
     @Test
@@ -167,7 +173,7 @@ public class DeviceServiceTest {
         assertThatThrownBy(() -> service.claim(SERIAL)).isInstanceOf(ConflictException.class)
             .hasMessage("Enrollment window expired");
 
-        assertThat(device.getStatus()).isEqualTo("UNCLAIMED");
+        assertThat(device.getStatus()).isEqualTo(UNCLAIMED);
         assertThat(device.getAccount()).isNull();
         assertThat(device.getClaimExpiresAt()).isNull();
         verify(deviceRepository).save(device);
@@ -175,8 +181,8 @@ public class DeviceServiceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = { "UNCLAIMED", "ACTIVE", "INACTIVE" })
-    void claim_whenDeviceIsNotPending_throwsConflictAndDoesNotSave(String status) {
+    @EnumSource(value = DeviceStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
+    void claim_whenDeviceIsNotPending_throwsConflictAndDoesNotSave(DeviceStatus status) {
         Device device = deviceWithStatus(status);
         when(deviceRepository.findBySerialNumber(SERIAL)).thenReturn(Optional.of(device));
 
@@ -202,26 +208,26 @@ public class DeviceServiceTest {
     @ParameterizedTest
     @ValueSource(strings = { "ACTIVE", "INACTIVE" })
     void updateStatus_withAllowedStatus_setsStatusAndSaves(String newStatus) {
-        Device device = deviceWithStatus("ACTIVE");
+        Device device = deviceWithStatus(ACTIVE);
         when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
 
         service.updateStatus(DEVICE_ID, newStatus);
 
-        assertThat(device.getStatus()).isEqualTo(newStatus);
+        assertThat(device.getStatus().name()).isEqualTo(newStatus);
         verify(deviceRepository).save(device);
     }
 
     @ParameterizedTest
     @ValueSource(strings = { "UNCLAIMED", "PENDING", "active", "UNKNOWN" })
     void updateStatus_withDisallowedStatus_throwsIllegalArgumentAndDoesNotSave(String newStatus) {
-        Device device = deviceWithStatus("ACTIVE");
+        Device device = deviceWithStatus(ACTIVE);
         when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
 
         assertThatThrownBy(() -> service.updateStatus(DEVICE_ID, newStatus))
             .isInstanceOf(IllegalArgumentException.class)
             .hasMessage("Invalid status: " + newStatus);
 
-        assertThat(device.getStatus()).isEqualTo("ACTIVE");
+        assertThat(device.getStatus()).isEqualTo(ACTIVE);
         verify(deviceRepository, never()).save(any());
     }
 
@@ -248,11 +254,11 @@ public class DeviceServiceTest {
 
         Device saved = capturedSavedDevice();
         assertThat(saved.getSerialNumber()).matches("[" + SERIAL_ALPHABET + "]{16}");
-        assertThat(saved.getStatus()).isEqualTo("UNCLAIMED");
+        assertThat(saved.getStatus()).isEqualTo(UNCLAIMED);
         assertThat(saved.getDeviceModel()).isSameAs(model);
         assertThat(saved.getLocation()).isNull();
         assertThat(response.getSerialNumber()).isEqualTo(saved.getSerialNumber());
-        assertThat(response.getStatus()).isEqualTo("UNCLAIMED");
+        assertThat(response.getStatus()).isEqualTo(UNCLAIMED);
     }
 
     @Test
@@ -281,8 +287,7 @@ public class DeviceServiceTest {
     }
 
     // ---------- helpers ----------
-
-    private Device deviceWithStatus(String status) {
+    private Device deviceWithStatus(DeviceStatus status) {
         Device device = new Device();
         device.setSerialNumber(SERIAL);
         device.setStatus(status);
@@ -290,7 +295,7 @@ public class DeviceServiceTest {
     }
 
     private Device pendingDeviceExpiringAt(Instant claimExpiresAt) {
-        Device device = deviceWithStatus("PENDING");
+        Device device = deviceWithStatus(PENDING);
         device.setAccount(new Account());
         device.setClaimExpiresAt(claimExpiresAt);
         return device;

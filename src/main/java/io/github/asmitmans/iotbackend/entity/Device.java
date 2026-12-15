@@ -47,8 +47,9 @@ public class Device extends PubliclyIdentifiableEntity {
     @Column(name = "command_pending", nullable = false)
     private boolean commandPending = false;
 
+    @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private String status;
+    private DeviceStatus status;
 
     public Device() {
     }
@@ -149,11 +150,11 @@ public class Device extends PubliclyIdentifiableEntity {
         this.commandPending = commandPending;
     }
 
-    public String getStatus() {
+    public DeviceStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(DeviceStatus status) {
         this.status = status;
     }
 

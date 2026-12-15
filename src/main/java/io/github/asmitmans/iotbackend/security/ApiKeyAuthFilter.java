@@ -1,5 +1,6 @@
 package io.github.asmitmans.iotbackend.security;
 
+import io.github.asmitmans.iotbackend.entity.DeviceStatus;
 import io.github.asmitmans.iotbackend.repository.DeviceRepository;
 import io.github.asmitmans.iotbackend.service.ApiKeyService;
 import jakarta.servlet.FilterChain;
@@ -66,7 +67,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         String prefix = apiKeyService.extractPrefix(apiKey);
         deviceRepository.findByApiKeyPrefix(prefix)
             .stream()
-            .filter(d -> d.getStatus().equals("ACTIVE"))
+            .filter(d -> d.getStatus() == DeviceStatus.ACTIVE)
             .filter(d -> apiKeyService.verify(apiKey, d.getApiKeyHash()))
             .findFirst()
             .ifPresent(d -> {

@@ -1,5 +1,7 @@
 package io.github.asmitmans.iotbackend.dto.device;
 
+import io.github.asmitmans.iotbackend.entity.DeviceStatus;
+
 import java.util.UUID;
 
 public class DeviceDetailResponse {
@@ -10,7 +12,7 @@ public class DeviceDetailResponse {
 
     private String name;
 
-    private String status;
+    private DeviceStatus status;
 
     private Long deviceModelId;
 
@@ -49,11 +51,11 @@ public class DeviceDetailResponse {
         this.name = name;
     }
 
-    public String getStatus() {
+    public DeviceStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(DeviceStatus status) {
         this.status = status;
     }
 

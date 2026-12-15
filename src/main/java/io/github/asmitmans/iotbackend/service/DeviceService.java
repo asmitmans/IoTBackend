@@ -15,6 +15,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -31,6 +32,8 @@ public class DeviceService {
     private final Clock clock;
 
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    private static final Set<DeviceStatus> ADMIN_SETTABLE_STATUSES = Set.of(DeviceStatus.ACTIVE, DeviceStatus.INACTIVE);
 
     public DeviceService(DeviceRepository deviceRepository, AccountRepository accountRepository,
             DeviceModelRepository deviceModelRepository, ApiKeyService apiKeyService, Clock clock) {
@@ -62,7 +65,7 @@ public class DeviceService {
         Device device = new Device();
         device.setSerialNumber(serialNumber);
         device.setDeviceModel(model);
-        device.setStatus("UNCLAIMED");
+        device.setStatus(DeviceStatus.UNCLAIMED);
 
         device = deviceRepository.save(device);
 
@@ -80,7 +83,7 @@ public class DeviceService {
         Device device = deviceRepository.findBySerialNumberForUpdate(serialNumber)
             .orElseThrow(() -> new ResourceNotFoundException("Device not found"));
 
-        if (!device.getStatus().equals("UNCLAIMED")) {
+        if (device.getStatus() != DeviceStatus.UNCLAIMED) {
             throw new ConflictException("Device is not available for enrollment");
         }
 
@@ -89,7 +92,7 @@ public class DeviceService {
 
         device.setAccount(account);
         device.setName(name);
-        device.setStatus("PENDING");
+        device.setStatus(DeviceStatus.PENDING);
         device.setClaimExpiresAt(Instant.now(clock).plusSeconds(300));
 
         deviceRepository.save(device);
@@ -103,14 +106,14 @@ public class DeviceService {
         Device device = deviceRepository.findBySerialNumber(serialNumber)
             .orElseThrow(() -> new ResourceNotFoundException("Device not " + "found"));
 
-        if (!device.getStatus().equals("PENDING")) {
+        if (device.getStatus() != DeviceStatus.PENDING) {
             throw new ConflictException("Device is not pending enrollment");
         }
 
         Instant now = Instant.now(clock);
 
         if (now.isAfter(device.getClaimExpiresAt())) {
-            device.setStatus("UNCLAIMED");
+            device.setStatus(DeviceStatus.UNCLAIMED);
             device.setAccount(null);
             device.setClaimExpiresAt(null);
             deviceRepository.save(device);
@@ -123,7 +126,7 @@ public class DeviceService {
         device.setApiKeyPrefix(apiKeyService.extractPrefix(apiKeyPlain));
         device.setClaimedAt(now);
         device.setClaimExpiresAt(null);
-        device.setStatus("ACTIVE");
+        device.setStatus(DeviceStatus.ACTIVE);
 
         deviceRepository.save(device);
 
@@ -140,12 +143,12 @@ public class DeviceService {
         Device device = deviceRepository.findById(deviceId)
             .orElseThrow(() -> new ResourceNotFoundException("Device not found"));
 
-        List<String> validStatuses = List.of("ACTIVE", "INACTIVE");
-        if (!validStatuses.contains(newStatus)) {
-            throw new IllegalArgumentException("Invalid status: " + newStatus);
-        }
+        DeviceStatus status = ADMIN_SETTABLE_STATUSES.stream()
+            .filter(s -> s.name().equals(newStatus))
+            .findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("Invalid status: " + newStatus));
 
-        device.setStatus(newStatus);
+        device.setStatus(status);
         deviceRepository.save(device);
     }
 

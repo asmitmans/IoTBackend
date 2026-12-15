@@ -1,10 +1,12 @@
 package io.github.asmitmans.iotbackend.dto.device;
 
+import io.github.asmitmans.iotbackend.entity.DeviceStatus;
+
 public class DeviceClaimResponse {
 
     private String serialNumber;
 
-    private String status;
+    private DeviceStatus status;
 
     private String apiKeyPlain;
 
@@ -19,11 +21,11 @@ public class DeviceClaimResponse {
         this.serialNumber = serialNumber;
     }
 
-    public String getStatus() {
+    public DeviceStatus getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(DeviceStatus status) {
         this.status = status;
     }
 
