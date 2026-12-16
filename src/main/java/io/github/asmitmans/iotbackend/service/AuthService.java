@@ -11,6 +11,10 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.stereotype.Service;
 
+/**
+ * Authenticates users and issues their JWT. Failed attempts are limited per username by
+ * LoginAttemptService, since Spring Security does not provide this out of the box.
+ */
 @Service
 public class AuthService {
 
