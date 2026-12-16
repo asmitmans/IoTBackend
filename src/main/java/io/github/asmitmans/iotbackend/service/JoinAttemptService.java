@@ -1,11 +1,11 @@
 package io.github.asmitmans.iotbackend.service;
 
-import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.Duration;
 
-@Component
+@Service
 public class JoinAttemptService extends AttemptLimiter {
 
     public JoinAttemptService(Clock clock) {
