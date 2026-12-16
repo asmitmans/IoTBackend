@@ -9,6 +9,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 
+/**
+ * Limits failed attempts per key (e.g. username) to mitigate brute-force attacks.
+ * Reaching the failure threshold within the observation window triggers a temporary
+ * lockout, and consecutive lockouts double in duration up to a maximum.
+ */
 public abstract class AttemptLimiter {
 
     private final int maxAttempts;
@@ -42,6 +47,11 @@ public abstract class AttemptLimiter {
             .build();
     }
 
+    /**
+     * Verifies that the key is not locked out. Call it before each attempt; it does not
+     * count as one.
+     * @throws TooManyAttemptsException if the key is currently locked out
+     */
     public void checkAllowed(String key) {
         AttemptState state = attempts.getIfPresent(normalize(key));
         if (state != null && state.isLockedAt(Instant.now(clock))) {
@@ -58,6 +68,11 @@ public abstract class AttemptLimiter {
         attempts.invalidate(normalize(key));
     }
 
+    /**
+     * Returns the state after one more failure at the given instant. Failures during a
+     * lockout do not extend it. The lockout count carries over between lockouts until
+     * resetAfter has elapsed since the last one ended.
+     */
     private AttemptState nextState(AttemptState state, Instant now) {
         if (state == null) {
             return AttemptState.firstFailureAt(now);
