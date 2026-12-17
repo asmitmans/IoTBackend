@@ -65,14 +65,6 @@ public class DeviceConfigService {
             }
             deviceConfigRepository.save(config);
         });
-
-        // update config_pending flag
-        boolean hasPending = deviceConfigRepository.findByDeviceId(device.getId())
-            .stream()
-            .anyMatch(c -> c.getStatus() == DeviceConfigStatus.PENDING);
-
-        device.setConfigPending(hasPending);
-        deviceRepository.save(device);
     }
 
     // PUT /config -> admin set desired values
@@ -96,9 +88,6 @@ public class DeviceConfigService {
             config.setStatus(DeviceConfigStatus.PENDING);
             deviceConfigRepository.save(config);
         });
-
-        device.setConfigPending(true);
-        deviceRepository.save(device);
     }
 
     // GET /config/status -> user reads desired vs reported state per key

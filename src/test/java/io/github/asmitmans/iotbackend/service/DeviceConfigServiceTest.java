@@ -59,20 +59,16 @@ public class DeviceConfigServiceTest {
     // ---------- reportState() ----------
 
     @Test
-    void reportState_whenReportedEqualsDesired_marksSyncedAndClearsPending() {
+    void reportState_whenReportedEqualsDesired_marksSynced() {
         Device device = deviceOfAccount(ACCOUNT_ID);
-        device.setConfigPending(true);
         DeviceConfig interval = config(device, "interval", "60", null, PENDING);
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.of(interval));
-        when(deviceConfigRepository.findByDeviceId(DEVICE_ID)).thenReturn(List.of(interval));
 
         service.reportState(device, stateRequest(Map.of("interval", "60")));
 
         assertThat(interval.getReportedValue()).isEqualTo("60");
         assertThat(interval.getStatus()).isEqualTo(SYNCED);
         verify(deviceConfigRepository).save(interval);
-        assertThat(device.isConfigPending()).isFalse();
-        verify(deviceRepository).save(device);
     }
 
     @Test
@@ -80,7 +76,6 @@ public class DeviceConfigServiceTest {
         Device device = deviceOfAccount(ACCOUNT_ID);
         DeviceConfig interval = config(device, "interval", "60", null, PENDING);
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.of(interval));
-        when(deviceConfigRepository.findByDeviceId(DEVICE_ID)).thenReturn(List.of(interval));
 
         service.reportState(device, stateRequest(Map.of("interval", "30")));
 
@@ -92,7 +87,6 @@ public class DeviceConfigServiceTest {
     void reportState_forKeyWithoutDesiredValue_createsItAsReported() {
         Device device = deviceOfAccount(ACCOUNT_ID);
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "firmware")).thenReturn(Optional.empty());
-        when(deviceConfigRepository.findByDeviceId(DEVICE_ID)).thenReturn(List.of());
 
         service.reportState(device, stateRequest(Map.of("firmware", "1.2.0")));
 
@@ -105,25 +99,10 @@ public class DeviceConfigServiceTest {
         assertThat(saved.getConfigVersion()).isEqualTo(1L);
     }
 
-    @Test
-    void reportState_whenAnotherKeyIsStillPending_keepsTheDevicePending() {
-        Device device = deviceOfAccount(ACCOUNT_ID);
-        device.setConfigPending(true);
-        DeviceConfig interval = config(device, "interval", "60", null, PENDING);
-        DeviceConfig threshold = config(device, "threshold", "25", null, PENDING);
-        when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.of(interval));
-        when(deviceConfigRepository.findByDeviceId(DEVICE_ID)).thenReturn(List.of(interval, threshold));
-
-        service.reportState(device, stateRequest(Map.of("interval", "60")));
-
-        assertThat(interval.getStatus()).isEqualTo(SYNCED);
-        assertThat(device.isConfigPending()).isTrue();
-    }
-
     // ---------- setDesiredConfig() ----------
 
     @Test
-    void setDesiredConfig_forNewKey_createsItPendingAndMarksDevicePending() {
+    void setDesiredConfig_forNewKey_createsItPending() {
         Device device = deviceOfAccount(ACCOUNT_ID);
         when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.empty());
@@ -136,8 +115,6 @@ public class DeviceConfigServiceTest {
         assertThat(saved.getDesiredValue()).isEqualTo("60");
         assertThat(saved.getStatus()).isEqualTo(PENDING);
         assertThat(saved.getConfigVersion()).isEqualTo(1L);
-        assertThat(device.isConfigPending()).isTrue();
-        verify(deviceRepository).save(device);
     }
 
     @Test
@@ -164,7 +141,6 @@ public class DeviceConfigServiceTest {
         service.setDesiredConfig(DEVICE_ID, desiredRequest(Map.of("interval", "60")), null);
 
         assertThat(capturedSavedConfig().getStatus()).isEqualTo(PENDING);
-        assertThat(device.isConfigPending()).isTrue();
     }
 
     @Test

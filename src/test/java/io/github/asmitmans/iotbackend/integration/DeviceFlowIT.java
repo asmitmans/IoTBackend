@@ -190,6 +190,26 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
         assertThat(ingest(apiKey).get("commandPending").asBoolean()).isTrue();
     }
 
+    @Test
+    void reportState_clearsConfigPendingOnlyWhenNoKeyIsPending() {
+        Owned farm = accountOwnedBy("alice");
+        JsonNode device = registerDevice(adminToken, modelId);
+        enrollDevice(farm.ownerToken(), serial(device));
+        String apiKey = claimDevice(serial(device));
+        String deviceUri = "/api/v1/devices/" + publicId(device);
+        assertThat(putJson(deviceUri + "/config", farm.ownerToken(),
+                Map.of("desired", Map.of("interval", "60", "threshold", "25"))))
+            .hasStatusOk();
+
+        assertThat(postJsonAsDevice(deviceUri + "/state", apiKey, Map.of("reported", Map.of("interval", "60"))))
+            .hasStatusOk();
+        assertThat(ingest(apiKey).get("configPending").asBoolean()).isTrue();
+
+        assertThat(postJsonAsDevice(deviceUri + "/state", apiKey, Map.of("reported", Map.of("threshold", "25"))))
+            .hasStatusOk();
+        assertThat(ingest(apiKey).get("configPending").asBoolean()).isFalse();
+    }
+
     // ---------- commands (user side) ----------
 
     @Test
