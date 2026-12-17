@@ -214,6 +214,16 @@ public abstract class AbstractIntegrationTest {
         return mvc.get().uri(uri).header(HttpHeaders.AUTHORIZATION, "ApiKey " + apiKey).exchange();
     }
 
+    /** POST authenticated as a device, with its API key. */
+    protected MvcTestResult postJsonAsDevice(String uri, String apiKey, Object body) {
+        return mvc.post()
+            .uri(uri)
+            .header(HttpHeaders.AUTHORIZATION, "ApiKey " + apiKey)
+            .contentType(MediaType.APPLICATION_JSON)
+            .content(toJson(body))
+            .exchange();
+    }
+
     // ---------- low level ----------
 
     protected MvcTestResult postJson(String uri, String token, Object body) {

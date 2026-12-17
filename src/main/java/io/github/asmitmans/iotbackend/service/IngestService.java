@@ -1,5 +1,6 @@
 package io.github.asmitmans.iotbackend.service;
 
+import io.github.asmitmans.iotbackend.dto.device.DevicePending;
 import io.github.asmitmans.iotbackend.dto.ingest.IngestRequest;
 import io.github.asmitmans.iotbackend.dto.ingest.IngestResponse;
 import io.github.asmitmans.iotbackend.entity.Device;
@@ -15,10 +16,14 @@ public class IngestService {
 
     private final MeasurementRepository measurementRepository;
 
+    private final DevicePendingService devicePendingService;
+
     private final ObjectMapper objectMapper;
 
-    public IngestService(MeasurementRepository measurementRepository, ObjectMapper objectMapper) {
+    public IngestService(MeasurementRepository measurementRepository, DevicePendingService devicePendingService,
+            ObjectMapper objectMapper) {
         this.measurementRepository = measurementRepository;
+        this.devicePendingService = devicePendingService;
         this.objectMapper = objectMapper;
     }
 
@@ -40,10 +45,12 @@ public class IngestService {
         measurement.setSequenceNumber(request.getSequenceNumber());
         measurementRepository.save(measurement);
 
+        DevicePending pending = devicePendingService.get(device.getId());
+
         IngestResponse response = new IngestResponse();
         response.setStatus("OK");
-        response.setConfigPending(device.isConfigPending());
-        response.setCommandPending(device.isCommandPending());
+        response.setConfigPending(pending.configPending());
+        response.setCommandPending(pending.commandPending());
 
         return response;
     }

@@ -5,6 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import java.time.Instant;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -156,6 +157,21 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
             .hasStatus(HttpStatus.BAD_REQUEST);
     }
 
+    @Test
+    void ingest_afterDesiredConfigChanges_reportsConfigPending() {
+        Owned farm = accountOwnedBy("alice");
+        JsonNode device = registerDevice(adminToken, modelId);
+        enrollDevice(farm.ownerToken(), serial(device));
+        String apiKey = claimDevice(serial(device));
+        assertThat(ingest(apiKey).get("configPending").asBoolean()).isFalse();
+
+        assertThat(putJson("/api/v1/devices/" + publicId(device) + "/config", farm.ownerToken(),
+                Map.of("desired", Map.of("interval", "60"))))
+            .hasStatusOk();
+
+        assertThat(ingest(apiKey).get("configPending").asBoolean()).isTrue();
+    }
+
     // ---------- commands (user side) ----------
 
     @Test
@@ -208,6 +224,14 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
     }
 
     // ---------- helpers ----------
+
+    /** Sends a measurement as the device; returns the body (status and pending flags). */
+    private JsonNode ingest(String apiKey) {
+        var result = postJsonAsDevice("/api/v1/ingest", apiKey,
+                Map.of("recordedAt", Instant.now().toString(), "payload", "{\"temperature\":21}"));
+        assertThat(result).hasStatusOk();
+        return body(result);
+    }
 
     /** Registers, enrolls into the account and claims a device; returns its publicId. */
     private String activeDeviceOf(Owned account) {
