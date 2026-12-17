@@ -41,12 +41,6 @@ public class Device extends PubliclyIdentifiableEntity {
     @Column(name = "claim_expires_at")
     private Instant claimExpiresAt;
 
-    @Column(name = "config_pending", nullable = false)
-    private boolean configPending = false;
-
-    @Column(name = "command_pending", nullable = false)
-    private boolean commandPending = false;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private DeviceStatus status;
@@ -132,22 +126,6 @@ public class Device extends PubliclyIdentifiableEntity {
 
     public void setClaimExpiresAt(Instant claimExpiresAt) {
         this.claimExpiresAt = claimExpiresAt;
-    }
-
-    public boolean isConfigPending() {
-        return configPending;
-    }
-
-    public void setConfigPending(boolean configPending) {
-        this.configPending = configPending;
-    }
-
-    public boolean isCommandPending() {
-        return commandPending;
-    }
-
-    public void setCommandPending(boolean commandPending) {
-        this.commandPending = commandPending;
     }
 
     public DeviceStatus getStatus() {
