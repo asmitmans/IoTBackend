@@ -1,6 +1,5 @@
 package io.github.asmitmans.iotbackend.repository;
 
-import io.github.asmitmans.iotbackend.dto.device.DevicePending;
 import io.github.asmitmans.iotbackend.entity.Device;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -43,7 +42,5 @@ public interface DeviceRepository extends JpaRepository<Device, Long> {
     boolean existsByLocationId(Long locationId);
 
     boolean existsByDeviceModelId(Long deviceModelId);
-
-    Optional<DevicePending> findPendingById(Long id);
 
 }
