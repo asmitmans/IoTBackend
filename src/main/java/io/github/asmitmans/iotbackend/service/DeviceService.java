@@ -28,6 +28,8 @@ public class DeviceService {
 
     private final ApiKeyService apiKeyService;
 
+    private final DevicePendingService devicePendingService;
+
     private final Clock clock;
 
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -35,11 +37,13 @@ public class DeviceService {
     private static final Set<DeviceStatus> ADMIN_SETTABLE_STATUSES = Set.of(DeviceStatus.ACTIVE, DeviceStatus.INACTIVE);
 
     public DeviceService(DeviceRepository deviceRepository, AccountRepository accountRepository,
-            DeviceModelRepository deviceModelRepository, ApiKeyService apiKeyService, Clock clock) {
+            DeviceModelRepository deviceModelRepository, ApiKeyService apiKeyService,
+            DevicePendingService devicePendingService, Clock clock) {
         this.deviceRepository = deviceRepository;
         this.accountRepository = accountRepository;
         this.deviceModelRepository = deviceModelRepository;
         this.apiKeyService = apiKeyService;
+        this.devicePendingService = devicePendingService;
         this.clock = clock;
     }
 
@@ -187,8 +191,10 @@ public class DeviceService {
         r.setDeviceModelId(d.getDeviceModel().getId());
         r.setDeviceModelName(d.getDeviceModel().getName());
         r.setLocationId(d.getLocation() != null ? d.getLocation().getPublicId() : null);
-        r.setConfigPending(d.isConfigPending());
-        r.setCommandPending(d.isCommandPending());
+
+        DevicePending pending = devicePendingService.get(d.getId());
+        r.setConfigPending(pending.configPending());
+        r.setCommandPending(pending.commandPending());
         return r;
     }
 

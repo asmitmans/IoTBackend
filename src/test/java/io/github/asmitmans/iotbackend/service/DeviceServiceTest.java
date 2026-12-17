@@ -62,13 +62,16 @@ public class DeviceServiceTest {
     @Mock
     private ApiKeyService apiKeyService;
 
+    @Mock
+    private DevicePendingService devicePendingService;
+
     private DeviceService service;
 
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new DeviceService(deviceRepository, accountRepository, deviceModelRepository, apiKeyService,
-                fixedClock);
+                devicePendingService, fixedClock);
     }
 
     // ---------- enroll() ----------
