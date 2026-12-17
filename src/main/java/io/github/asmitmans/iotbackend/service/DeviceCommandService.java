@@ -59,9 +59,6 @@ public class DeviceCommandService {
         command.setStatus(DeviceCommandStatus.QUEUED);
 
         deviceCommandRepository.save(command);
-
-        device.setCommandPending(true);
-        deviceRepository.save(device);
     }
 
     @Transactional
@@ -72,11 +69,6 @@ public class DeviceCommandService {
                 command.setStatus(DeviceCommandStatus.DELIVERED);
                 command.setDeliveredAt(Instant.now(clock));
                 deviceCommandRepository.save(command);
-
-                boolean stillPending = deviceCommandRepository.existsByDeviceIdAndStatus(device.getId(),
-                        DeviceCommandStatus.QUEUED);
-                device.setCommandPending(stillPending);
-                deviceRepository.save(device);
 
                 DeviceCommandResponse response = new DeviceCommandResponse();
                 response.setId(command.getId());

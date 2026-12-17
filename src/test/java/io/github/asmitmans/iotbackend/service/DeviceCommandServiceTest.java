@@ -57,7 +57,7 @@ public class DeviceCommandServiceTest {
     // ---------- queueCommand() ----------
 
     @Test
-    void queueCommand_forOwnDevice_savesQueuedCommandAndMarksDevicePending() {
+    void queueCommand_forOwnDevice_savesQueuedCommand() {
         Device device = deviceOfAccount(ACCOUNT_ID);
         when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(device));
         when(deviceCommandRepository.findByDeviceIdAndStatusAndType(DEVICE_ID, QUEUED, "REBOOT")).thenReturn(List.of());
@@ -70,8 +70,6 @@ public class DeviceCommandServiceTest {
         assertThat(saved.getType()).isEqualTo("REBOOT");
         assertThat(saved.getPayload()).isEqualTo("{}");
         assertThat(saved.getStatus()).isEqualTo(QUEUED);
-        assertThat(device.isCommandPending()).isTrue();
-        verify(deviceRepository).save(device);
     }
 
     @Test
@@ -153,38 +151,21 @@ public class DeviceCommandServiceTest {
     @Test
     void getNextCommand_withQueuedCommand_marksItDeliveredAndReturnsIt() {
         Device device = deviceOfAccount(ACCOUNT_ID);
-        device.setCommandPending(true);
         DeviceCommand command = queuedCommand(device, "REBOOT", "{}");
         command.setId(5L);
         when(deviceCommandRepository.findFirstByDeviceIdAndStatusOrderByQueuedAtAsc(DEVICE_ID, QUEUED))
             .thenReturn(Optional.of(command));
-        when(deviceCommandRepository.existsByDeviceIdAndStatus(DEVICE_ID, QUEUED)).thenReturn(false);
 
         Optional<DeviceCommandResponse> response = service.getNextCommand(device);
 
         assertThat(command.getStatus()).isEqualTo(DELIVERED);
         assertThat(command.getDeliveredAt()).isEqualTo(NOW);
         verify(deviceCommandRepository).save(command);
-        assertThat(device.isCommandPending()).isFalse();
-        verify(deviceRepository).save(device);
         assertThat(response).hasValueSatisfying(r -> {
             assertThat(r.getId()).isEqualTo(5L);
             assertThat(r.getType()).isEqualTo("REBOOT");
             assertThat(r.getPayload()).isEqualTo("{}");
         });
-    }
-
-    @Test
-    void getNextCommand_whenMoreCommandsRemainQueued_keepsTheDevicePending() {
-        Device device = deviceOfAccount(ACCOUNT_ID);
-        device.setCommandPending(true);
-        when(deviceCommandRepository.findFirstByDeviceIdAndStatusOrderByQueuedAtAsc(DEVICE_ID, QUEUED))
-            .thenReturn(Optional.of(queuedCommand(device, "REBOOT", null)));
-        when(deviceCommandRepository.existsByDeviceIdAndStatus(DEVICE_ID, QUEUED)).thenReturn(true);
-
-        service.getNextCommand(device);
-
-        assertThat(device.isCommandPending()).isTrue();
     }
 
     @Test
