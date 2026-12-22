@@ -6,11 +6,13 @@ import io.github.asmitmans.iotbackend.dto.device.DeviceRegistrationRequest;
 import io.github.asmitmans.iotbackend.dto.device.DeviceRegistrationResponse;
 import io.github.asmitmans.iotbackend.entity.Account;
 import io.github.asmitmans.iotbackend.entity.Device;
+import io.github.asmitmans.iotbackend.entity.DeviceEnrollment;
 import io.github.asmitmans.iotbackend.entity.DeviceModel;
 import io.github.asmitmans.iotbackend.entity.DeviceStatus;
 import io.github.asmitmans.iotbackend.exception.ConflictException;
 import io.github.asmitmans.iotbackend.exception.ResourceNotFoundException;
 import io.github.asmitmans.iotbackend.repository.AccountRepository;
+import io.github.asmitmans.iotbackend.repository.DeviceEnrollmentRepository;
 import io.github.asmitmans.iotbackend.repository.DeviceModelRepository;
 import io.github.asmitmans.iotbackend.repository.DeviceRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -30,7 +32,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static io.github.asmitmans.iotbackend.entity.DeviceStatus.ACTIVE;
-import static io.github.asmitmans.iotbackend.entity.DeviceStatus.PENDING;
 import static io.github.asmitmans.iotbackend.entity.DeviceStatus.UNCLAIMED;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,33 +66,40 @@ public class DeviceServiceTest {
     @Mock
     private DevicePendingService devicePendingService;
 
+    @Mock
+    private DeviceEnrollmentRepository deviceEnrollmentRepository;
+
     private DeviceService service;
 
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         service = new DeviceService(deviceRepository, accountRepository, deviceModelRepository, apiKeyService,
-                devicePendingService, fixedClock);
+                devicePendingService, deviceEnrollmentRepository, fixedClock);
     }
 
     // ---------- enroll() ----------
 
     @Test
-    void enroll_fromUnclaimed_setsPendingWithNameAccountAndFiveMinuteWindow() {
+    void enroll_fromUnclaimed_savesAFiveMinuteEnrollmentAndLeavesTheDeviceUntouched() {
         Device device = deviceWithStatus(UNCLAIMED);
-        Account account = new Account();
+        Account account = account(1L);
         UUID accountPublicId = UUID.randomUUID();
         when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
         when(accountRepository.findByPublicId(accountPublicId)).thenReturn(Optional.of(account));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID)).thenReturn(Optional.empty());
 
         DeviceEnrollResponse response = service.enroll(SERIAL, accountPublicId, "Sensor 1");
 
-        assertThat(device.getStatus()).isEqualTo(PENDING);
-        assertThat(device.getName()).isEqualTo("Sensor 1");
-        assertThat(device.getAccount()).isSameAs(account);
-        assertThat(device.getClaimExpiresAt()).isEqualTo(NOW.plusSeconds(300));
-        verify(deviceRepository).save(device);
-        assertThat(response.getStatus()).isEqualTo(PENDING);
+        DeviceEnrollment saved = capturedSavedEnrollment();
+        assertThat(saved.getDeviceId()).isEqualTo(DEVICE_ID);
+        assertThat(saved.getAccount()).isSameAs(account);
+        assertThat(saved.getName()).isEqualTo("Sensor 1");
+        assertThat(saved.getExpiresAt()).isEqualTo(NOW.plusSeconds(300));
+        assertThat(device.getStatus()).isEqualTo(UNCLAIMED);
+        assertThat(device.getAccount()).isNull();
+        verify(deviceRepository, never()).save(any());
+        assertThat(response.getExpiresAt()).isEqualTo(NOW.plusSeconds(300));
         assertThat(response.getSerialNumber()).isEqualTo(SERIAL);
         assertThat(response.getName()).isEqualTo("Sensor 1");
     }
@@ -106,23 +114,65 @@ public class DeviceServiceTest {
             .isInstanceOf(ConflictException.class)
             .hasMessage("Device is not available for enrollment");
 
-        verifyNoInteractions(accountRepository);
-        verify(deviceRepository, never()).save(any());
+        verifyNoInteractions(accountRepository, deviceEnrollmentRepository);
+    }
+
+    @Test
+    void enroll_whenAnotherAccountHoldsAValidEnrollment_throwsConflictAndDoesNotSave() {
+        UUID accountPublicId = UUID.randomUUID();
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(deviceWithStatus(UNCLAIMED)));
+        when(accountRepository.findByPublicId(accountPublicId)).thenReturn(Optional.of(account(1L)));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID))
+            .thenReturn(Optional.of(enrollment(account(2L), NOW.plusSeconds(60))));
+
+        assertThatThrownBy(() -> service.enroll(SERIAL, accountPublicId, "Sensor 1"))
+            .isInstanceOf(ConflictException.class)
+            .hasMessage("Device is not available for enrollment");
+
+        verify(deviceEnrollmentRepository, never()).save(any());
+    }
+
+    @Test
+    void enroll_whenAnotherAccountsEnrollmentExpired_replacesIt() {
+        Account account = account(1L);
+        UUID accountPublicId = UUID.randomUUID();
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(deviceWithStatus(UNCLAIMED)));
+        when(accountRepository.findByPublicId(accountPublicId)).thenReturn(Optional.of(account));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID))
+            .thenReturn(Optional.of(enrollment(account(2L), NOW.minusSeconds(1))));
+
+        service.enroll(SERIAL, accountPublicId, "Sensor 1");
+
+        DeviceEnrollment saved = capturedSavedEnrollment();
+        assertThat(saved.getAccount()).isSameAs(account);
+        assertThat(saved.getExpiresAt()).isEqualTo(NOW.plusSeconds(300));
+    }
+
+    @Test
+    void enroll_bySameAccountWithAValidEnrollment_renewsTheWindow() {
+        Account account = account(1L);
+        UUID accountPublicId = UUID.randomUUID();
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(deviceWithStatus(UNCLAIMED)));
+        when(accountRepository.findByPublicId(accountPublicId)).thenReturn(Optional.of(account));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID))
+            .thenReturn(Optional.of(enrollment(account(1L), NOW.plusSeconds(60))));
+
+        service.enroll(SERIAL, accountPublicId, "Sensor 1");
+
+        assertThat(capturedSavedEnrollment().getExpiresAt()).isEqualTo(NOW.plusSeconds(300));
     }
 
     @Test
     void enroll_whenAccountDoesNotExist_throwsNotFoundAndDoesNotSave() {
-        Device device = deviceWithStatus(UNCLAIMED);
         UUID accountPublicId = UUID.randomUUID();
-        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(deviceWithStatus(UNCLAIMED)));
         when(accountRepository.findByPublicId(accountPublicId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.enroll(SERIAL, accountPublicId, "Sensor 1"))
             .isInstanceOf(ResourceNotFoundException.class)
             .hasMessage("Account not found");
 
-        assertThat(device.getStatus()).isEqualTo(UNCLAIMED);
-        verify(deviceRepository, never()).save(any());
+        verifyNoInteractions(deviceEnrollmentRepository);
     }
 
     @Test
@@ -133,25 +183,30 @@ public class DeviceServiceTest {
             .isInstanceOf(ResourceNotFoundException.class)
             .hasMessage("Device not found");
 
-        verifyNoInteractions(accountRepository);
+        verifyNoInteractions(accountRepository, deviceEnrollmentRepository);
     }
 
     // ---------- claim() ----------
 
     @Test
-    void claim_fromPendingWithinWindow_activatesStoresKeyHashAndReturnsPlainKey() {
-        Device device = pendingDeviceExpiringAt(NOW.plusSeconds(60));
-        when(deviceRepository.findBySerialNumber(SERIAL)).thenReturn(Optional.of(device));
+    void claim_withAValidEnrollment_activatesAssignsTheEnrollmentAndDeletesIt() {
+        Device device = deviceWithStatus(UNCLAIMED);
+        Account account = account(1L);
+        DeviceEnrollment enrollment = enrollment(account, NOW.plusSeconds(60));
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID)).thenReturn(Optional.of(enrollment));
         givenApiKeyGenerated("iotdev_PLAIN", "HASH", "iotdev_PL");
 
         DeviceClaimResponse response = service.claim(SERIAL);
 
         assertThat(device.getStatus()).isEqualTo(ACTIVE);
+        assertThat(device.getAccount()).isSameAs(account);
+        assertThat(device.getName()).isEqualTo("Sensor 1");
         assertThat(device.getApiKeyHash()).isEqualTo("HASH");
         assertThat(device.getApiKeyPrefix()).isEqualTo("iotdev_PL");
         assertThat(device.getClaimedAt()).isEqualTo(NOW);
-        assertThat(device.getClaimExpiresAt()).isNull();
         verify(deviceRepository).save(device);
+        verify(deviceEnrollmentRepository).delete(enrollment);
         assertThat(response.getApiKeyPlain()).isEqualTo("iotdev_PLAIN");
         assertThat(response.getStatus()).isEqualTo(ACTIVE);
         assertThat(response.getSerialNumber()).isEqualTo(SERIAL);
@@ -159,8 +214,9 @@ public class DeviceServiceTest {
 
     @Test
     void claim_exactlyAtExpiry_isStillAccepted() {
-        Device device = pendingDeviceExpiringAt(NOW);
-        when(deviceRepository.findBySerialNumber(SERIAL)).thenReturn(Optional.of(device));
+        Device device = deviceWithStatus(UNCLAIMED);
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID)).thenReturn(Optional.of(enrollment(account(1L), NOW)));
         givenApiKeyGenerated("iotdev_PLAIN", "HASH", "iotdev_PL");
 
         service.claim(SERIAL);
@@ -169,41 +225,54 @@ public class DeviceServiceTest {
     }
 
     @Test
-    void claim_whenWindowExpired_resetsToUnclaimedSavesAndThrowsConflict() {
-        Device device = pendingDeviceExpiringAt(NOW.minusSeconds(1));
-        when(deviceRepository.findBySerialNumber(SERIAL)).thenReturn(Optional.of(device));
+    void claim_whenEnrollmentExpired_throwsConflictAndWritesNothing() {
+        Device device = deviceWithStatus(UNCLAIMED);
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(device));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID))
+            .thenReturn(Optional.of(enrollment(account(1L), NOW.minusSeconds(1))));
 
         assertThatThrownBy(() -> service.claim(SERIAL)).isInstanceOf(ConflictException.class)
             .hasMessage("Enrollment window expired");
 
         assertThat(device.getStatus()).isEqualTo(UNCLAIMED);
         assertThat(device.getAccount()).isNull();
-        assertThat(device.getClaimExpiresAt()).isNull();
-        verify(deviceRepository).save(device);
+        verify(deviceRepository, never()).save(any());
+        verify(deviceEnrollmentRepository, never()).delete(any());
         verifyNoInteractions(apiKeyService);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = DeviceStatus.class, names = "PENDING", mode = EnumSource.Mode.EXCLUDE)
-    void claim_whenDeviceIsNotPending_throwsConflictAndDoesNotSave(DeviceStatus status) {
-        Device device = deviceWithStatus(status);
-        when(deviceRepository.findBySerialNumber(SERIAL)).thenReturn(Optional.of(device));
+    @Test
+    void claim_withoutEnrollment_throwsConflictAndWritesNothing() {
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(deviceWithStatus(UNCLAIMED)));
+        when(deviceEnrollmentRepository.findById(DEVICE_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.claim(SERIAL)).isInstanceOf(ConflictException.class)
             .hasMessage("Device is not pending enrollment");
 
+        verify(deviceRepository, never()).save(any());
         verifyNoInteractions(apiKeyService);
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = DeviceStatus.class, names = "UNCLAIMED", mode = EnumSource.Mode.EXCLUDE)
+    void claim_whenDeviceIsNotUnclaimed_throwsConflictAndDoesNotSave(DeviceStatus status) {
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.of(deviceWithStatus(status)));
+
+        assertThatThrownBy(() -> service.claim(SERIAL)).isInstanceOf(ConflictException.class)
+            .hasMessage("Device is not pending enrollment");
+
+        verifyNoInteractions(deviceEnrollmentRepository, apiKeyService);
         verify(deviceRepository, never()).save(any());
     }
 
     @Test
     void claim_whenDeviceDoesNotExist_throwsNotFound() {
-        when(deviceRepository.findBySerialNumber(SERIAL)).thenReturn(Optional.empty());
+        when(deviceRepository.findBySerialNumberForUpdate(SERIAL)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.claim(SERIAL)).isInstanceOf(ResourceNotFoundException.class)
             .hasMessage("Device not found");
 
-        verifyNoInteractions(apiKeyService);
+        verifyNoInteractions(deviceEnrollmentRepository, apiKeyService);
     }
 
     // ---------- updateStatus() ----------
@@ -292,16 +361,26 @@ public class DeviceServiceTest {
     // ---------- helpers ----------
     private Device deviceWithStatus(DeviceStatus status) {
         Device device = new Device();
+        device.setId(DEVICE_ID);
         device.setSerialNumber(SERIAL);
         device.setStatus(status);
         return device;
     }
 
-    private Device pendingDeviceExpiringAt(Instant claimExpiresAt) {
-        Device device = deviceWithStatus(PENDING);
-        device.setAccount(new Account());
-        device.setClaimExpiresAt(claimExpiresAt);
-        return device;
+    private Account account(Long id) {
+        Account account = new Account();
+        account.setId(id);
+        return account;
+    }
+
+    private DeviceEnrollment enrollment(Account account, Instant expiresAt) {
+        return new DeviceEnrollment(DEVICE_ID, account, "Sensor 1", expiresAt);
+    }
+
+    private DeviceEnrollment capturedSavedEnrollment() {
+        ArgumentCaptor<DeviceEnrollment> saved = ArgumentCaptor.forClass(DeviceEnrollment.class);
+        verify(deviceEnrollmentRepository).save(saved.capture());
+        return saved.getValue();
     }
 
     private void givenApiKeyGenerated(String plain, String hash, String prefix) {

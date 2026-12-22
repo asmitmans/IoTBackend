@@ -195,14 +195,16 @@ public abstract class AbstractIntegrationTest {
         return body(result);
     }
 
-    /** Enrolls a device into the caller's active account (device goes to PENDING). */
+    /**
+     * Enrolls a device into the caller's active account (creates its enrollment ticket).
+     */
     protected void enrollDevice(String userToken, String serialNumber) {
         MvcTestResult result = postJson("/api/v1/devices/enroll", userToken,
                 Map.of("serialNumber", serialNumber, "name", "Sensor " + serialNumber.substring(0, 4)));
         assertThat(result).hasStatusOk();
     }
 
-    /** Claims a PENDING device (public endpoint) and returns its plain API key. */
+    /** Claims an enrolled device (public endpoint) and returns its plain API key. */
     protected String claimDevice(String serialNumber) {
         MvcTestResult result = postJson("/api/v1/devices/claim", null, Map.of("serialNumber", serialNumber));
         assertThat(result).hasStatusOk();

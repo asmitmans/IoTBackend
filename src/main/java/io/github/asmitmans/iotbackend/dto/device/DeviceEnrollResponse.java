@@ -1,7 +1,6 @@
 package io.github.asmitmans.iotbackend.dto.device;
 
-import io.github.asmitmans.iotbackend.entity.DeviceStatus;
-
+import java.time.Instant;
 import java.util.UUID;
 
 public class DeviceEnrollResponse {
@@ -12,16 +11,16 @@ public class DeviceEnrollResponse {
 
     private String name;
 
-    private DeviceStatus status;
+    private Instant expiresAt;
 
     public DeviceEnrollResponse() {
     }
 
-    public DeviceEnrollResponse(UUID publicId, String serialNumber, String name, DeviceStatus status) {
+    public DeviceEnrollResponse(UUID publicId, String serialNumber, String name, Instant expiresAt) {
         this.publicId = publicId;
         this.serialNumber = serialNumber;
         this.name = name;
-        this.status = status;
+        this.expiresAt = expiresAt;
     }
 
     public UUID getPublicId() {
@@ -48,12 +47,12 @@ public class DeviceEnrollResponse {
         this.name = name;
     }
 
-    public DeviceStatus getStatus() {
-        return status;
+    public Instant getExpiresAt() {
+        return expiresAt;
     }
 
-    public void setStatus(DeviceStatus status) {
-        this.status = status;
+    public void setExpiresAt(Instant expiresAt) {
+        this.expiresAt = expiresAt;
     }
 
 }

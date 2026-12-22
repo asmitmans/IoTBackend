@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 
@@ -30,7 +31,11 @@ public class DeviceService {
 
     private final DevicePendingService devicePendingService;
 
+    private final DeviceEnrollmentRepository deviceEnrollmentRepository;
+
     private final Clock clock;
+
+    private static final long CLAIM_WINDOW_SECONDS = 300;
 
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -38,12 +43,14 @@ public class DeviceService {
 
     public DeviceService(DeviceRepository deviceRepository, AccountRepository accountRepository,
             DeviceModelRepository deviceModelRepository, ApiKeyService apiKeyService,
-            DevicePendingService devicePendingService, Clock clock) {
+            DevicePendingService devicePendingService, DeviceEnrollmentRepository deviceEnrollmentRepository,
+            Clock clock) {
         this.deviceRepository = deviceRepository;
         this.accountRepository = accountRepository;
         this.deviceModelRepository = deviceModelRepository;
         this.apiKeyService = apiKeyService;
         this.devicePendingService = devicePendingService;
+        this.deviceEnrollmentRepository = deviceEnrollmentRepository;
         this.clock = clock;
     }
 
@@ -93,45 +100,52 @@ public class DeviceService {
         Account account = accountRepository.findByPublicId(accountPublicId)
             .orElseThrow(() -> new ResourceNotFoundException("Account not found"));
 
-        device.setAccount(account);
-        device.setName(name);
-        device.setStatus(DeviceStatus.PENDING);
-        device.setClaimExpiresAt(Instant.now(clock).plusSeconds(300));
+        Instant now = Instant.now(clock);
+        boolean enrolledByAnotherAccount = deviceEnrollmentRepository.findById(device.getId())
+            .filter(existing -> !existing.isExpiredAt(now))
+            .filter(existing -> !Objects.equals(existing.getAccount().getId(), account.getId()))
+            .isPresent();
+        if (enrolledByAnotherAccount) {
+            throw new ConflictException("Device is not available for enrollment");
+        }
 
-        deviceRepository.save(device);
+        DeviceEnrollment enrollment = new DeviceEnrollment(device.getId(), account, name,
+                now.plusSeconds(CLAIM_WINDOW_SECONDS));
+        deviceEnrollmentRepository.save(enrollment);
 
-        return new DeviceEnrollResponse(device.getPublicId(), device.getSerialNumber(), device.getName(),
-                device.getStatus());
+        return new DeviceEnrollResponse(device.getPublicId(), device.getSerialNumber(), name,
+                enrollment.getExpiresAt());
     }
 
     @Transactional
     public DeviceClaimResponse claim(String serialNumber) {
-        Device device = deviceRepository.findBySerialNumber(serialNumber)
-            .orElseThrow(() -> new ResourceNotFoundException("Device not " + "found"));
+        Device device = deviceRepository.findBySerialNumberForUpdate(serialNumber)
+            .orElseThrow(() -> new ResourceNotFoundException("Device not found"));
 
-        if (device.getStatus() != DeviceStatus.PENDING) {
+        if (device.getStatus() != DeviceStatus.UNCLAIMED) {
             throw new ConflictException("Device is not pending enrollment");
         }
 
+        DeviceEnrollment enrollment = deviceEnrollmentRepository.findById(device.getId())
+            .orElseThrow(() -> new ConflictException("Device is not pending enrollment"));
+
         Instant now = Instant.now(clock);
 
-        if (now.isAfter(device.getClaimExpiresAt())) {
-            device.setStatus(DeviceStatus.UNCLAIMED);
-            device.setAccount(null);
-            device.setClaimExpiresAt(null);
-            deviceRepository.save(device);
+        if (enrollment.isExpiredAt(now)) {
             throw new ConflictException("Enrollment window expired");
         }
 
         String apiKeyPlain = apiKeyService.generate("iotdev_");
 
+        device.setAccount(enrollment.getAccount());
+        device.setName(enrollment.getName());
         device.setApiKeyHash(apiKeyService.hash(apiKeyPlain));
         device.setApiKeyPrefix(apiKeyService.extractPrefix(apiKeyPlain));
         device.setClaimedAt(now);
-        device.setClaimExpiresAt(null);
         device.setStatus(DeviceStatus.ACTIVE);
 
         deviceRepository.save(device);
+        deviceEnrollmentRepository.delete(enrollment);
 
         DeviceClaimResponse response = new DeviceClaimResponse();
         response.setSerialNumber(device.getSerialNumber());

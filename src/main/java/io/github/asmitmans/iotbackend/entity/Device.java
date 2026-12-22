@@ -38,9 +38,6 @@ public class Device extends PubliclyIdentifiableEntity {
     @Column(name = "claimed_at")
     private Instant claimedAt;
 
-    @Column(name = "claim_expires_at")
-    private Instant claimExpiresAt;
-
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
     private DeviceStatus status;
@@ -118,14 +115,6 @@ public class Device extends PubliclyIdentifiableEntity {
 
     public void setClaimedAt(Instant claimedAt) {
         this.claimedAt = claimedAt;
-    }
-
-    public Instant getClaimExpiresAt() {
-        return claimExpiresAt;
-    }
-
-    public void setClaimExpiresAt(Instant claimExpiresAt) {
-        this.claimExpiresAt = claimExpiresAt;
     }
 
     public DeviceStatus getStatus() {

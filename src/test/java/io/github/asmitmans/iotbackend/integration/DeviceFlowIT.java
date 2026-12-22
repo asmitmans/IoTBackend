@@ -1,5 +1,7 @@
 package io.github.asmitmans.iotbackend.integration;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +17,9 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
     private String adminToken;
 
     private long modelId;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @BeforeEach
     void setUpCatalog() {
@@ -112,6 +117,23 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
         assertThat(postJson("/api/v1/devices/enroll", other.ownerToken(),
                 Map.of("serialNumber", serial(device), "name", "Stolen")))
             .hasStatus(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void enroll_afterTheClaimWindowExpired_isAllowedAgain() {
+        Owned farm = accountOwnedBy("alice");
+        Owned other = accountOwnedBy("bob");
+        JsonNode device = registerDevice(adminToken, modelId);
+        enrollDevice(farm.ownerToken(), serial(device));
+        jdbcTemplate.update("UPDATE device_enrollment SET expires_at = now() - interval '1 minute' "
+                + "WHERE device_id = (SELECT id FROM device WHERE serial_number = ?)", serial(device));
+
+        assertThat(postJson("/api/v1/devices/claim", null, Map.of("serialNumber", serial(device))))
+            .hasStatus(HttpStatus.CONFLICT);
+
+        assertThat(postJson("/api/v1/devices/enroll", other.ownerToken(),
+                Map.of("serialNumber", serial(device), "name", "Sensor")))
+            .hasStatusOk();
     }
 
     // ---------- revocation ----------
