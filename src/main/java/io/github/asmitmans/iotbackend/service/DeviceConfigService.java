@@ -45,7 +45,10 @@ public class DeviceConfigService {
 
     // POST /state -> device report reported values
     @Transactional
-    public void reportState(Device device, DeviceStateRequest request) {
+    public void reportState(Device authenticatedDevice, DeviceStateRequest request) {
+        Device device = deviceRepository.findByIdForUpdate(authenticatedDevice.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("Device not found"));
+
         request.getReported().forEach((key, value) -> {
             DeviceConfig config = deviceConfigRepository.findByDeviceIdAndKey(device.getId(), key).orElseGet(() -> {
                 DeviceConfig c = new DeviceConfig();
@@ -70,7 +73,7 @@ public class DeviceConfigService {
     // PUT /config -> admin set desired values
     @Transactional
     public void setDesiredConfig(Long deviceId, DeviceConfigRequest request, Long accountId) {
-        Device device = deviceRepository.findById(deviceId)
+        Device device = deviceRepository.findByIdForUpdate(deviceId)
             .filter(d -> accountId == null
                     || (d.getAccount() != null && d.getAccount().getId().longValue() == accountId))
             .orElseThrow(() -> new ResourceNotFoundException("Device not found"));

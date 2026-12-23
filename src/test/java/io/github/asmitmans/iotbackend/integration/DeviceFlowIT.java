@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -18,6 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 public class DeviceFlowIT extends AbstractIntegrationTest {
 
@@ -240,6 +242,42 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
         assertThat(postJsonAsDevice(deviceUri + "/state", apiKey, Map.of("reported", Map.of("threshold", "25"))))
             .hasStatusOk();
         assertThat(ingest(apiKey).get("configPending").asBoolean()).isFalse();
+    }
+
+    @Test
+    void reportState_whileTheUserChangesTheDesiredValue_doesNotOverwriteIt() throws Exception {
+        Owned farm = accountOwnedBy("alice");
+        JsonNode device = registerDevice(adminToken, modelId);
+        enrollDevice(farm.ownerToken(), serial(device));
+        String apiKey = claimDevice(serial(device));
+        String deviceUri = "/api/v1/devices/" + publicId(device);
+        assertThat(putJson(deviceUri + "/config", farm.ownerToken(), Map.of("desired", Map.of("interval", "20"))))
+            .hasStatusOk();
+
+        try (Connection userChange = dataSource.getConnection();
+                PreparedStatement lock = userChange
+                    .prepareStatement("SELECT id FROM device WHERE public_id = ? FOR UPDATE");
+                PreparedStatement update = userChange
+                    .prepareStatement("UPDATE device_config SET desired_value = '22', status = 'PENDING' "
+                            + "WHERE device_id = (SELECT id FROM device WHERE public_id = ?)")) {
+            userChange.setAutoCommit(false);
+            lock.setObject(1, UUID.fromString(publicId(device)));
+            lock.executeQuery();
+            update.setObject(1, UUID.fromString(publicId(device)));
+            update.executeUpdate();
+
+            CompletableFuture<MvcTestResult> report = CompletableFuture.supplyAsync(
+                    () -> postJsonAsDevice(deviceUri + "/state", apiKey, Map.of("reported", Map.of("interval", "20"))));
+            await().atMost(Duration.ofSeconds(2))
+                .until(() -> jdbcTemplate.queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted",
+                        Integer.class) > 0);
+            userChange.commit();
+
+            assertThat(report.get(10, TimeUnit.SECONDS)).hasStatusOk();
+        }
+
+        JsonNode status = body(get(deviceUri + "/config/status", farm.ownerToken()));
+        assertThat(status.get(0).get("desiredValue").asString()).isEqualTo("22");
     }
 
     @Test

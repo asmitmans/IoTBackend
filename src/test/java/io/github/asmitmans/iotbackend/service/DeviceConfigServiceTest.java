@@ -61,6 +61,7 @@ public class DeviceConfigServiceTest {
     @Test
     void reportState_whenReportedEqualsDesired_marksSynced() {
         Device device = deviceOfAccount(ACCOUNT_ID);
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(device));
         DeviceConfig interval = config(device, "interval", "60", null, PENDING);
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.of(interval));
 
@@ -74,6 +75,7 @@ public class DeviceConfigServiceTest {
     @Test
     void reportState_whenReportedDiffersFromDesired_marksConflict() {
         Device device = deviceOfAccount(ACCOUNT_ID);
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(device));
         DeviceConfig interval = config(device, "interval", "60", null, PENDING);
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.of(interval));
 
@@ -86,6 +88,7 @@ public class DeviceConfigServiceTest {
     @Test
     void reportState_forKeyWithoutDesiredValue_createsItAsReported() {
         Device device = deviceOfAccount(ACCOUNT_ID);
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(device));
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "firmware")).thenReturn(Optional.empty());
 
         service.reportState(device, stateRequest(Map.of("firmware", "1.2.0")));
@@ -104,7 +107,7 @@ public class DeviceConfigServiceTest {
     @Test
     void setDesiredConfig_forNewKey_createsItPending() {
         Device device = deviceOfAccount(ACCOUNT_ID);
-        when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(device));
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.empty());
 
         service.setDesiredConfig(DEVICE_ID, desiredRequest(Map.of("interval", "60")), ACCOUNT_ID);
@@ -121,7 +124,7 @@ public class DeviceConfigServiceTest {
     void setDesiredConfig_forExistingKey_updatesDesiredAndReturnsItToPending() {
         Device device = deviceOfAccount(ACCOUNT_ID);
         DeviceConfig interval = config(device, "interval", "60", "60", SYNCED);
-        when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(device));
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.of(interval));
 
         service.setDesiredConfig(DEVICE_ID, desiredRequest(Map.of("interval", "30")), ACCOUNT_ID);
@@ -135,7 +138,7 @@ public class DeviceConfigServiceTest {
     @Test
     void setDesiredConfig_asAdminForDeviceWithoutAccount_isAllowed() {
         Device device = deviceOfAccount(null);
-        when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(device));
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(device));
         when(deviceConfigRepository.findByDeviceIdAndKey(DEVICE_ID, "interval")).thenReturn(Optional.empty());
 
         service.setDesiredConfig(DEVICE_ID, desiredRequest(Map.of("interval", "60")), null);
@@ -145,7 +148,7 @@ public class DeviceConfigServiceTest {
 
     @Test
     void setDesiredConfig_whenDeviceBelongsToAnotherAccount_throwsNotFound() {
-        when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.of(deviceOfAccount(ACCOUNT_ID)));
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.of(deviceOfAccount(ACCOUNT_ID)));
 
         assertThatThrownBy(
                 () -> service.setDesiredConfig(DEVICE_ID, desiredRequest(Map.of("interval", "60")), OTHER_ACCOUNT_ID))
@@ -158,7 +161,7 @@ public class DeviceConfigServiceTest {
 
     @Test
     void setDesiredConfig_whenDeviceDoesNotExist_throwsNotFound() {
-        when(deviceRepository.findById(DEVICE_ID)).thenReturn(Optional.empty());
+        when(deviceRepository.findByIdForUpdate(DEVICE_ID)).thenReturn(Optional.empty());
 
         assertThatThrownBy(
                 () -> service.setDesiredConfig(DEVICE_ID, desiredRequest(Map.of("interval", "60")), ACCOUNT_ID))
