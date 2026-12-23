@@ -1,6 +1,7 @@
 package io.github.asmitmans.iotbackend.exception;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -71,6 +72,14 @@ public class GlobalExceptionHandler {
             HttpServletRequest request) {
         log.warn("Data integrity violation on {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
         return build(HttpStatus.CONFLICT, "Operation conflicts with existing data", request.getRequestURI(), null);
+    }
+
+    @ExceptionHandler(ConcurrencyFailureException.class)
+    public ResponseEntity<Map<String, Object>> handleConcurrencyFailure(ConcurrencyFailureException ex,
+            HttpServletRequest request) {
+        log.warn("Concurrency failure on {}: {}", request.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        return build(HttpStatus.CONFLICT, "Another operation is using this resource. Try again.",
+                request.getRequestURI(), null);
     }
 
     @ExceptionHandler(ConflictException.class)

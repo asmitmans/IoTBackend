@@ -2,13 +2,20 @@ package io.github.asmitmans.iotbackend.integration;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.time.Instant;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -20,6 +27,9 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DataSource dataSource;
 
     @BeforeEach
     void setUpCatalog() {
@@ -268,6 +278,32 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
 
         assertThat(postJson("/api/v1/devices/" + publicId(device) + "/commands", adminToken, Map.of("type", "REBOOT")))
             .hasStatus(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void queueCommand_whenTheDeviceRowStaysLocked_returns409InsteadOfWaitingForever() throws Exception {
+        Owned farm = accountOwnedBy("alice");
+        String id = activeDeviceOf(farm);
+
+        try (Connection connection = dataSource.getConnection();
+                PreparedStatement lock = connection
+                    .prepareStatement("SELECT id FROM device WHERE public_id = ? FOR UPDATE")) {
+            connection.setAutoCommit(false);
+            lock.setObject(1, UUID.fromString(id));
+            lock.executeQuery();
+            try {
+                MvcTestResult result = CompletableFuture
+                    .supplyAsync(() -> postJson("/api/v1/devices/" + id + "/commands", farm.ownerToken(),
+                            Map.of("type", "REBOOT")))
+                    .get(10, TimeUnit.SECONDS);
+                assertThat(result).hasStatus(HttpStatus.CONFLICT);
+            }
+            finally {
+                connection.rollback();
+            }
+        }
+
+        assertThat(body(get("/api/v1/devices/" + id, farm.ownerToken())).get("commandPending").asBoolean()).isFalse();
     }
 
     // ---------- isolation for config and commands ----------
