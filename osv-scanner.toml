@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+ignoreUntil = 2027-03-24
+reason = "No fixed jjwt release yet. Not reachable: JwtService only sets a signature key, so encrypted tokens (JWE) are rejected before decompression."
