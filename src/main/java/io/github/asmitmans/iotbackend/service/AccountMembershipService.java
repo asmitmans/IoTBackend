@@ -93,6 +93,8 @@ public class AccountMembershipService {
 
     @Transactional
     public void leave(String username, UUID accountPublicId) {
+        lockAccount(accountPublicId);
+
         MemberContext ctx = loadMemberContext(username, accountPublicId);
         AccountMembership membership = ctx.membership();
 
@@ -109,6 +111,8 @@ public class AccountMembershipService {
 
     @Transactional
     public void removeMember(String requesterUsername, UUID accountPublicId, String targetUsername) {
+        lockAccount(accountPublicId);
+
         Account account = requireOwner(requesterUsername, accountPublicId, "Only the account OWNER can remove members")
             .account();
 
@@ -127,6 +131,8 @@ public class AccountMembershipService {
 
     @Transactional
     public void promote(String requesterUsername, UUID accountPublicId, String targetUsername) {
+        lockAccount(accountPublicId);
+
         Account account = requireOwner(requesterUsername, accountPublicId, "Only the account OWNER can promote members")
             .account();
 
@@ -138,6 +144,11 @@ public class AccountMembershipService {
 
         targetMembership.setAccountRole(AccountRole.OWNER);
         accountMembershipRepository.save(targetMembership);
+    }
+
+    private void lockAccount(UUID accountPublicId) {
+        accountRepository.findByPublicId(accountPublicId)
+            .ifPresent(account -> accountRepository.findByIdForUpdate(account.getId()));
     }
 
     private record MemberContext(User user, Account account, AccountMembership membership) {

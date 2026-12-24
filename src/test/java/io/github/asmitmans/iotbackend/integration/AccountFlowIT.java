@@ -1,14 +1,31 @@
 package io.github.asmitmans.iotbackend.integration;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import javax.sql.DataSource;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.time.Duration;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 public class AccountFlowIT extends AbstractIntegrationTest {
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DataSource dataSource;
 
     // ---------- create ----------
 
@@ -117,6 +134,38 @@ public class AccountFlowIT extends AbstractIntegrationTest {
             .hasStatus(HttpStatus.NO_CONTENT);
 
         assertThat(body(get("/api/v1/accounts/mine", loginToken(farm.owner())))).isEmpty();
+    }
+
+    @Test
+    void twoOwnersLeavingAtTheSameTime_doNotLeaveTheAccountWithoutOwner() throws Exception {
+        Owned farm = accountOwnedBy("alice");
+        String bob = registerUser("bob");
+        String bobToken = join(loginToken(bob), joinCode(farm)).get("token").asString();
+        assertThat(post("/api/v1/accounts/" + farm.accountId() + "/members/" + bob + "/promote", farm.ownerToken()))
+            .hasStatus(HttpStatus.NO_CONTENT);
+
+        try (Connection aliceLeaving = dataSource.getConnection();
+                PreparedStatement lock = aliceLeaving
+                    .prepareStatement("SELECT id FROM account WHERE public_id = ? FOR UPDATE");
+                PreparedStatement delete = aliceLeaving.prepareStatement("DELETE FROM account_membership "
+                        + "WHERE account_id = (SELECT id FROM account WHERE public_id = ?) "
+                        + "AND user_id = (SELECT id FROM users WHERE username = ?)")) {
+            aliceLeaving.setAutoCommit(false);
+            lock.setObject(1, UUID.fromString(farm.accountId()));
+            lock.executeQuery();
+            delete.setObject(1, UUID.fromString(farm.accountId()));
+            delete.setString(2, farm.owner());
+            delete.executeUpdate();
+
+            CompletableFuture<MvcTestResult> bobLeaving = CompletableFuture
+                .supplyAsync(() -> post("/api/v1/accounts/" + farm.accountId() + "/leave", bobToken));
+            await().atMost(Duration.ofSeconds(2))
+                .until(() -> bobLeaving.isDone() || jdbcTemplate
+                    .queryForObject("SELECT count(*) FROM pg_locks WHERE NOT granted", Integer.class) > 0);
+            aliceLeaving.commit();
+
+            assertThat(bobLeaving.get(10, TimeUnit.SECONDS)).hasStatus(HttpStatus.CONFLICT);
+        }
     }
 
     // ---------- revocation ----------
