@@ -1,5 +1,6 @@
 package io.github.asmitmans.iotbackend.security;
 
+import io.github.asmitmans.iotbackend.entity.Device;
 import io.github.asmitmans.iotbackend.entity.DeviceStatus;
 import io.github.asmitmans.iotbackend.repository.DeviceRepository;
 import io.github.asmitmans.iotbackend.service.ApiKeyService;
@@ -72,8 +73,17 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             .findFirst()
             .ifPresent(d -> {
                 cache.put(apiKey, d);
-                setAuthentication(d, "ROLE_DEVICE");
+                if (isStillActive(d)) {
+                    setAuthentication(d, "ROLE_DEVICE");
+                }
+                else {
+                    cache.evict(apiKey);
+                }
             });
+    }
+
+    private boolean isStillActive(Device device) {
+        return deviceRepository.findById(device.getId()).filter(d -> d.getStatus() == DeviceStatus.ACTIVE).isPresent();
     }
 
     private void setAuthentication(Object principal, String role) {
