@@ -13,10 +13,13 @@ public class UserRegistrationRequest {
     @Size(min = 8, max = 255)
     private String password;
 
+    @Size(max = 20)
     private String alias;
 
+    @Size(max = 100)
     private String names;
 
+    @Size(max = 100)
     private String surnames;
 
     public String getUsername() {

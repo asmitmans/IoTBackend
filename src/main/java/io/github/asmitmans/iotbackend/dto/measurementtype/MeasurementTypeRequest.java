@@ -1,17 +1,24 @@
 package io.github.asmitmans.iotbackend.dto.measurementtype;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 public class MeasurementTypeRequest {
 
     @NotBlank
+    @Size(max = 100)
     private String name;
 
+    @Size(max = 20)
     private String siUnit;
 
+    @NotBlank
+    @Pattern(regexp = "SENSOR|ACTUATOR|STATUS", message = "must be SENSOR, ACTUATOR or STATUS")
     private String category;
 
     @NotBlank
+    @Pattern(regexp = "DOUBLE|INTEGER|BOOLEAN|STRING", message = "must be DOUBLE, INTEGER, BOOLEAN or STRING")
     private String dataType;
 
     public MeasurementTypeRequest() {

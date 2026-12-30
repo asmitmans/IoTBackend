@@ -62,6 +62,24 @@ public class ErrorHandlingIT extends AbstractIntegrationTest {
         assertThat(body(result).get("errors").has("password")).isTrue();
     }
 
+    @Test
+    void tooLongField_returns400NamingTheField() {
+        MvcTestResult result = postJson("/api/v1/users", null,
+                Map.of("username", uniqueUsername("alice"), "password", PASSWORD, "alias", "a".repeat(21)));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(body(result).get("errors").has("alias")).isTrue();
+    }
+
+    @Test
+    void unknownCatalogValue_returns400NamingTheField() {
+        MvcTestResult result = postJson("/api/v1/measurement-types", loginToken(createAdmin()),
+                Map.of("name", "Temperature", "category", "OTHER", "dataType", "DOUBLE"));
+
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(body(result).get("errors").has("category")).isTrue();
+    }
+
     private String userToken() {
         return loginToken(registerUser("alice"));
     }

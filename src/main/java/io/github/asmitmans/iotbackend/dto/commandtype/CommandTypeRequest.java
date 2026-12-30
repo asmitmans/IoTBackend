@@ -1,12 +1,15 @@
 package io.github.asmitmans.iotbackend.dto.commandtype;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class CommandTypeRequest {
 
     @NotBlank
+    @Size(max = 100)
     private String name;
 
+    @Size(max = 255)
     private String description;
 
     public CommandTypeRequest() {

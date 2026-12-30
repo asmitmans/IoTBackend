@@ -1,12 +1,14 @@
 package io.github.asmitmans.iotbackend.dto.devicemodel;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 import java.util.Set;
 
 public class DeviceModelRequest {
 
     @NotBlank
+    @Size(max = 100)
     private String name;
 
     private Set<Long> measurementTypeIds;

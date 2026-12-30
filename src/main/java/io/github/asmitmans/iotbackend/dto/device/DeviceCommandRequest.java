@@ -1,10 +1,12 @@
 package io.github.asmitmans.iotbackend.dto.device;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 
 public class DeviceCommandRequest {
 
     @NotBlank
+    @Size(max = 50)
     private String type;
 
     private String payload;
