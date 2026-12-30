@@ -13,6 +13,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -372,6 +373,26 @@ public class DeviceFlowIT extends AbstractIntegrationTest {
         registerDevice(adminToken, modelId);
 
         assertThat(delete("/api/v1/device-models/" + modelId, adminToken)).hasStatus(HttpStatus.CONFLICT);
+    }
+
+    @Test
+    void updateDeviceModel_withAnUnknownCommandType_returns400AndChangesNothing() {
+        String name = "Model " + UUID.randomUUID();
+        MvcTestResult commandType = postJson("/api/v1/command-types", adminToken,
+                Map.of("name", "CMD_" + UUID.randomUUID().toString().substring(0, 8)));
+        assertThat(commandType).hasStatus(HttpStatus.CREATED);
+        long commandTypeId = body(commandType).get("id").asLong();
+        MvcTestResult model = postJson("/api/v1/device-models", adminToken,
+                Map.of("name", name, "commandTypeIds", List.of(commandTypeId)));
+        assertThat(model).hasStatus(HttpStatus.CREATED);
+        String modelUri = "/api/v1/device-models/" + body(model).get("id").asLong();
+
+        assertThat(putJson(modelUri, adminToken, Map.of("name", "Renamed", "commandTypeIds", List.of(999_999))))
+            .hasStatus(HttpStatus.BAD_REQUEST);
+
+        JsonNode stored = body(get(modelUri, adminToken));
+        assertThat(stored.get("name").asString()).isEqualTo(name);
+        assertThat(stored.get("commandTypes").size()).isEqualTo(1);
     }
 
     // ---------- helpers ----------

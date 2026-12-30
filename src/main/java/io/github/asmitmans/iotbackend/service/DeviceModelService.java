@@ -87,13 +87,25 @@ public class DeviceModelService {
         if (request.getMeasurementTypeIds() != null) {
             Set<MeasurementType> measurementTypes = new HashSet<>(
                     measurementTypeRepository.findByIdIn(request.getMeasurementTypeIds()));
+            requireAllFound("Measurement types", request.getMeasurementTypeIds(),
+                    measurementTypes.stream().map(MeasurementType::getId).toList());
             entity.setMeasurementTypes(measurementTypes);
         }
 
         if (request.getCommandTypeIds() != null) {
             Set<CommandType> commandTypes = new HashSet<>(
                     commandTypeRepository.findByIdIn(request.getCommandTypeIds()));
+            requireAllFound("Command types", request.getCommandTypeIds(),
+                    commandTypes.stream().map(CommandType::getId).toList());
             entity.setCommandTypes(commandTypes);
+        }
+    }
+
+    private void requireAllFound(String label, Set<Long> requestedIds, List<Long> foundIds) {
+        Set<Long> missingIds = new HashSet<>(requestedIds);
+        foundIds.forEach(missingIds::remove);
+        if (!missingIds.isEmpty()) {
+            throw new IllegalArgumentException(label + " not found: " + missingIds);
         }
     }
 

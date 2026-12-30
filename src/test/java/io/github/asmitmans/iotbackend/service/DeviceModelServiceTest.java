@@ -1,6 +1,8 @@
 package io.github.asmitmans.iotbackend.service;
 
+import io.github.asmitmans.iotbackend.dto.devicemodel.DeviceModelRequest;
 import io.github.asmitmans.iotbackend.entity.DeviceModel;
+import io.github.asmitmans.iotbackend.entity.MeasurementType;
 import io.github.asmitmans.iotbackend.exception.ConflictException;
 import io.github.asmitmans.iotbackend.repository.CommandTypeRepository;
 import io.github.asmitmans.iotbackend.repository.DeviceModelRepository;
@@ -12,7 +14,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
@@ -44,6 +48,23 @@ public class DeviceModelServiceTest {
                 deviceRepository);
         entity = new DeviceModel();
         entity.setId(ID);
+    }
+
+    // ---------- create() ----------
+
+    @Test
+    void create_withAnUnknownMeasurementType_throwsNamingItAndDoesNotSave() {
+        MeasurementType known = new MeasurementType();
+        known.setId(1L);
+        DeviceModelRequest request = new DeviceModelRequest();
+        request.setName("Model");
+        request.setMeasurementTypeIds(Set.of(1L, 999L));
+        when(measurementTypeRepository.findByIdIn(Set.of(1L, 999L))).thenReturn(List.of(known));
+
+        assertThatThrownBy(() -> service.create(request)).isInstanceOf(IllegalArgumentException.class)
+            .hasMessage("Measurement types not found: [999]");
+
+        verify(deviceModelRepository, never()).save(any());
     }
 
     // ---------- delete() ----------
