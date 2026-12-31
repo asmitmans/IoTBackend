@@ -15,6 +15,10 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
+/**
+ * Loads users for Spring Security, adding their active account. The account is null if
+ * the user has none, or has several and must choose one.
+ */
 @Service
 public class UserDetailsServiceImpl implements UserDetailsService {
 
