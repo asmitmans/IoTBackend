@@ -10,6 +10,10 @@ import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
+/**
+ * Resolves the account a request operates on. The account in the JWT may be outdated, so
+ * a user's membership is checked against the database on every request.
+ */
 @Component
 public class AccountResolver {
 
@@ -27,11 +31,8 @@ public class AccountResolver {
     }
 
     /**
-     * Resolves the internal account id to operate against. Admins must supply
-     * requestedAccountId (public UUID); regular users always resolve to their own
-     * account. Non-admin resolution revalidates membership against the DB on every call —
-     * the JWT's accountId claim is a hint from issuance time, not proof of current
-     * access.
+     * Admins must provide requestedAccountId. For regular users it is ignored and their
+     * active account is used.
      */
     public Long resolveAccountId(UserPrincipal principal, UUID requestedAccountId) {
         boolean isAdmin = principal.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
@@ -53,8 +54,8 @@ public class AccountResolver {
     }
 
     /**
-     * Resolves the principal's own internal account id, or null if the principal has no
-     * associated account. Also revalidated per request.
+     * Returns null if there is no active account. Callers must reject null for
+     * non-admins, since services treat it as access to any account.
      */
     public Long resolveOwnAccountIdOrNull(UserPrincipal principal) {
         if (principal.getAccountId() == null) {
